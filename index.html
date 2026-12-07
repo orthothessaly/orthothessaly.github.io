@@ -539,6 +539,34 @@ body.op-print .opreport{display:block;position:fixed;inset:0;z-index:100000;over
 .npcode{font-size:.78em}.ptident{margin:2px 0 4px}
 @media (max-width:640px){.npgrid{grid-template-columns:minmax(0,1fr)}}
 .opn fieldset,.opn .opnfs{min-width:0}.opn .tblwrap{max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
+
+/* Folder button + new-arthroscopy dialog (patient file, doctor only) */
+.armfold{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:10px 0 4px}
+.armfoldbtn{font-size:1.02rem;font-weight:700;padding:10px 16px;min-height:44px;border-radius:10px;line-height:1.2}
+.armfoldpickl{margin:0;min-width:min(100%,240px);flex:1 1 200px}
+.armfoldpickl select{width:100%;min-height:44px;box-sizing:border-box;font:inherit}
+.armstart{position:fixed;inset:0;background:rgba(15,30,36,.45);z-index:80;display:flex;align-items:flex-end;justify-content:center;padding:0}
+.armstart.hidden{display:none}
+.armstartc{background:#fff;border-radius:16px 16px 0 0;padding:18px 16px 20px;width:100%;max-width:440px;box-shadow:0 -8px 28px rgba(11,31,38,.18)}
+.armstartc h3{margin:0 0 6px}
+.armstartj{display:flex;gap:8px;margin:10px 0}
+.armj{flex:1;min-height:44px;border-radius:10px;border:1px solid #c9d7dd;background:#f6f9fa;font:inherit;font-weight:600;cursor:pointer}
+.armj.on{background:var(--brand,#0b5f73);border-color:var(--brand,#0b5f73);color:#fff}
+.armstarta{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
+.armstarta button{min-height:44px}
+.armthumb{display:block;width:156px;max-width:min(56vw,200px);margin-top:6px;padding:0;border:1px solid #c9d7dd;border-radius:10px;background:#fff;overflow:hidden;cursor:pointer;text-align:left}
+.armthumb svg{display:block;width:100%;height:auto}
+.armthumb:hover,.armthumb:focus-visible{border-color:var(--brand,#0b5f73);box-shadow:0 0 0 2px #d5eef3}
+.armthumb:focus-visible{outline:2px solid var(--brand,#0b5f73);outline-offset:2px}
+@media (min-width:700px){
+  .armstart{align-items:center;padding:24px}
+  .armstartc{border-radius:16px;box-shadow:0 12px 36px rgba(11,31,38,.22)}
+}
+@media (max-width:640px){
+  .armfoldbtn{width:100%}
+  .armfoldpickl{flex:1 1 100%}
+}
+@media print{.armfold,.armstart{display:none!important}}
 /* ===== 🗺️ Arthroscopic lesion map (operative note, doctor-only) ===== */
 .arm{container-type:inline-size}
 .arm .armhint{margin:0 0 6px}
@@ -603,6 +631,57 @@ body.arm-noscroll{overflow:hidden}
 .armform .armchk{grid-column:1/-1;display:flex;align-items:center;gap:10px;min-height:40px;padding:2px 4px;border-radius:8px;cursor:pointer}
 .armform .armchk:hover{background:#f3f8fa}
 .armform .armchk input{width:22px;height:22px;margin:0;flex:none;accent-color:#0f5e73}
+
+/* ===== v5 UX: chips, bottom sheet, ink notes ===== */
+.armmodes{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 8px}
+.armmodes button{min-height:44px;padding:6px 12px;border-radius:12px;font-weight:600}
+.armmodes button.on{background:#0f5e73;color:#fff;border-color:#0f5e73}
+.arminktools{display:none;flex-wrap:wrap;gap:6px;align-items:center}
+.arm.ink .arminktools{display:flex}
+.arminktools button{min-height:44px;min-width:44px;padding:6px 10px;border-radius:12px}
+.arminktools button.on{box-shadow:0 0 0 2px #0f5e73 inset;background:#e8f4f7}
+.armcol{width:28px;height:28px;border-radius:50%;padding:0;border:2px solid #fff;box-shadow:0 0 0 1px #8aa;cursor:pointer}
+.armcol.on{box-shadow:0 0 0 3px #0f5e73}
+.armq{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 8px}
+.armchipq{min-height:44px;padding:8px 12px;border-radius:12px;border:1px solid #c5d5dc;background:#fff;color:#0b3d4a;font:600 14px inherit;text-align:center;cursor:pointer;line-height:1.2}
+.armchipq.on{background:#0f5e73;color:#fff;border-color:#0f5e73}
+.armchipq:hover{border-color:#0f5e73}
+.armsr{position:absolute!important;width:1px!important;height:1px!important;opacity:0;overflow:hidden;pointer-events:none;margin:0!important;padding:0!important;border:0!important}
+.armfld{position:relative}
+.armacc{grid-column:1/-1;border:1px solid #e1eaee;border-radius:10px;padding:0 8px 6px;margin:6px 0;background:#fff}
+.armacc>summary{list-style:none;cursor:pointer;padding:10px 4px;min-height:44px;display:flex;align-items:center}
+.armacc>summary::-webkit-details-marker{display:none}
+.armacc>summary.armfh2{margin:0;border:0;padding-top:10px}
+.armacc>summary::after{content:"▾";margin-left:auto;color:#7a9199;font-size:12px}
+.armacc:not([open])>summary::after{content:"▸"}
+.armaccb{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px;align-items:end}
+.armaccb>*:not(.armnum){grid-column:1/-1}
+.armsheetbar{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:-2px 0 8px}
+.armsheetbar .armx{min-width:44px;min-height:44px;border-radius:12px;padding:0;font-size:20px}
+.armsum{margin-top:8px;border:1px solid #d6e3e8;border-radius:12px;padding:8px 10px;background:#fbfdfe}
+.armhint2{margin:0 0 4px}
+.arminked{margin-top:6px}
+.arminkcvwrap{position:relative;background:#f7fafb;border:1px dashed #9cc0cf;border-radius:12px;overflow:hidden;touch-action:none;aspect-ratio:280/180}
+.arminkcvwrap canvas{width:100%;height:100%;display:block;touch-action:none;cursor:crosshair}
+.arminkbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}
+.arminkbar button{min-height:44px}
+.armcompn{flex:none}
+#armCompNorm{min-height:36px}
+.arm.mapink .armmap{touch-action:none;cursor:crosshair}
+@container (min-width:701px){
+  .armgrid{grid-template-columns:minmax(0,1.7fr) minmax(300px,1.05fr)}
+}
+@container (max-width:700px){
+  .armpanel.sheet{position:fixed;left:0;right:0;bottom:0;z-index:80;max-height:48vh;overflow:auto;border-radius:16px 16px 0 0;box-shadow:0 -8px 28px rgba(11,47,58,.22);padding:10px 12px calc(12px + env(safe-area-inset-bottom));background:#fbfdfe}
+  .armpanel.sheet::before{content:"";display:block;width:42px;height:4px;border-radius:2px;background:#c5d5dc;margin:2px auto 8px}
+  body.arm-sheet{padding-bottom:0}
+  .armsum{position:sticky;bottom:0;z-index:5;background:#fbfdfe}
+  .armmap{max-height:none}
+  .armmodes{position:relative;z-index:2}
+}
+@media print{
+  .ar-pin,.ar-draw{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
 /* ===== 🩺 Medical history (doctor dashboard only) ===== */
 .hxsum{margin:4px 0 2px;display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 .hxchip{display:inline-block;border:1px solid #c7d7dd;background:#f3f8fa;border-radius:999px;padding:1px 9px;font-size:.88em;white-space:nowrap}
@@ -4803,7 +4882,8 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
 (function (root) {
   'use strict';
   // ===== 🗺️ Arthroscopic lesion map (knee / shoulder): catalogue, data model, Greek note text, mirroring helpers, study variables (pure; unit-tested in Node) =====
-  // Stored inside the operative note: note.fields.arthro = { v: 1, joint: 'knee'|'shoulder', side: 'R'|'L' (only when the note side is not R/L), lesions: [...], text, textEdited, otherNormal }
+  // Stored inside the operative note: note.fields.arthro = { v: 1, joint: 'knee'|'shoulder', side: 'R'|'L' (only when the note side is not R/L), lesions: [...], text, textEdited, otherNormal, ink?: { pins, draw } }
+  // ink (optional, backward compatible): pins = handwritten notes at a map point { id, x, y, strokes }; draw = freehand strokes over the diagram. Strokes are compact vector paths in SVG user units (or pin-local 0–280×180).
   // A lesion: { id, s: structure, normal?: true, ...attribute values }. Doctor-only; never rendered in the patient view.
   var L = function (el, en) { return { el: el, en: en || el }; };
   /** Option: v = stored code, el / en = UI label, t = phrase used in the generated Greek text (defaults to the lower-cased label). */
@@ -4816,9 +4896,9 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
   var TX_NONE = O('none', 'Χωρίς χειρισμό', 'No treatment');
   var MEN_SEGS = [O('AH', 'Πρόσθιο κέρας', 'Anterior horn', 'πρόσθιου κέρατος'), O('B', 'Σώμα', 'Body', 'σώματος'), O('PH', 'Οπίσθιο κέρας', 'Posterior horn', 'οπίσθιου κέρατος'),
     O('RA', 'Πρόσθια ρίζα', 'Anterior root', 'πρόσθιας ρίζας'), O('RP', 'Οπίσθια ρίζα', 'Posterior root', 'οπίσθιας ρίζας')];
-  var ZONES = [O('rr', 'Ζώνη 1 · ερυθρή-ερυθρή (< 3 mm)', 'Zone 1 · red-red (< 3 mm)', '1 (ερυθρή-ερυθρή)'), O('rw', 'Ζώνη 2 · ερυθρή-λευκή (3–5 mm)', 'Zone 2 · red-white (3–5 mm)', '2 (ερυθρή-λευκή)'), O('ww', 'Ζώνη 3 · λευκή-λευκή (> 5 mm)', 'Zone 3 · white-white (> 5 mm)', '3 (λευκή-λευκή)')];
+  var ZONES = [O('rr', 'Zone 1 · red-red (< 3 mm)', 'Zone 1 · red-red (< 3 mm)', '1 (red-red)'), O('rw', 'Zone 2 · red-white (3–5 mm)', 'Zone 2 · red-white (3–5 mm)', '2 (red-white)'), O('ww', 'Zone 3 · white-white (> 5 mm)', 'Zone 3 · white-white (> 5 mm)', '3 (white-white)')];
   var MEN_TX = [TX_NONE, O('pm', 'Μερική μηνισκεκτομή', 'Partial meniscectomy'), O('sm', 'Υφολική μηνισκεκτομή', 'Subtotal meniscectomy'), O('rep', 'Συρραφή', 'Repair'),
-    O('root', 'Συρραφή ρίζας', 'Root repair'), O('ramp', 'Συρραφή βλάβης ramp', 'Ramp repair'), O('trep', 'Αναζωογόνηση (trephination / rasping)', 'Trephination / rasping'), O('sauc', 'Σχηματοποίηση δισκοειδούς (saucerization)', 'Saucerization')];
+    O('root', 'Συρραφή ρίζας', 'Root repair'), O('ramp', 'Συρραφή βλάβης ramp', 'Ramp repair'), O('trep', 'Trephination / rasping', 'Trephination / rasping'), O('sauc', 'Saucerization', 'Saucerization')];
   var CART_TX = [TX_NONE, O('deb', 'Καθαρισμός / χονδροπλαστική', 'Debridement / chondroplasty'), O('mfx', 'Μικροκατάγματα', 'Microfracture'), O('drill', 'Διατρήσεις (drilling / nanofracture)', 'Drilling / nanofracture'),
     O('oats', 'Οστεοχόνδρινη μεταμόσχευση (OATS / mosaicplasty)', 'Osteochondral autograft (OATS / mosaicplasty)'), O('amic', 'AMIC (μεμβράνη κολλαγόνου)', 'AMIC (collagen membrane)'), O('maci', 'Λήψη βιοψίας χόνδρου για MACI', 'Cartilage biopsy for MACI'), O('oca', 'Οστεοχόνδρινο αλλομόσχευμα (OCA)', 'Osteochondral allograft (OCA)'), O('fix', 'Καθήλωση οστεοχόνδρινου τεμαχίου', 'Osteochondral fragment fixation')];
   var GRADE3 = [O('mild', 'Ήπια', 'Mild', 'ήπια'), O('mod', 'Μέτρια', 'Moderate', 'μέτρια'), O('sev', 'Έντονη', 'Severe', 'έντονη')];
@@ -4827,10 +4907,10 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
   var KINDS = {
     // Meniscus – ISAKOS classification (location: segment × radial zone with rim width, tear pattern, depth, length, tissue quality; % excised; repair technique + device count)
     men: [
-      F('type', 'sel', L('Μορφή ρήξης (ISAKOS)', 'Tear pattern (ISAKOS)'), { o: [O('long', 'Επιμήκης-κάθετη', 'Longitudinal-vertical', 'επιμήκης-κάθετη ρήξη'), O('bh', 'Λαβής κάδου (bucket-handle)', 'Bucket-handle', 'ρήξη τύπου λαβής κάδου'),
-        O('radial', 'Ακτινωτή', 'Radial', 'ακτινωτή ρήξη'), O('horiz', 'Οριζόντια', 'Horizontal', 'οριζόντια ρήξη'), O('flap', 'Κάθετη κρημνοειδής (vertical flap)', 'Vertical flap', 'κάθετη κρημνοειδής ρήξη'),
-        O('hflap', 'Οριζόντια κρημνοειδής (horizontal flap)', 'Horizontal flap', 'οριζόντια κρημνοειδής ρήξη'), O('complex', 'Σύνθετη', 'Complex', 'σύνθετη ρήξη'),
-        O('root', 'Ρήξη ρίζας', 'Root tear', 'ρήξη ρίζας'), O('ramp', 'Βλάβη ramp (μηνισκοθυλακική)', 'Ramp lesion (meniscocapsular)', 'βλάβη ramp'), O('degen', 'Εκφυλιστική ρήξη', 'Degenerative tear', 'εκφυλιστική ρήξη')] }),
+      F('type', 'sel', L('Tear pattern (ISAKOS)', 'Tear pattern (ISAKOS)'), { o: [O('long', 'Longitudinal-vertical', 'Longitudinal-vertical', 'Longitudinal-vertical ρήξη'), O('bh', 'Bucket-handle', 'Bucket-handle', 'Bucket-handle ρήξη'),
+        O('radial', 'Radial', 'Radial', 'Radial ρήξη'), O('horiz', 'Horizontal', 'Horizontal', 'Horizontal ρήξη'), O('flap', 'Vertical flap', 'Vertical flap', 'Vertical flap ρήξη'),
+        O('hflap', 'Horizontal flap', 'Horizontal flap', 'Horizontal flap ρήξη'), O('complex', 'Complex', 'Complex', 'Complex ρήξη'),
+        O('root', 'Root tear', 'Root tear', 'Root tear'), O('ramp', 'Ramp lesion', 'Ramp lesion', 'Ramp lesion'), O('degen', 'Degenerative', 'Degenerative', 'Degenerative ρήξη')] }),
       F('segs', 'multi', L('Εντόπιση', 'Location'), { o: MEN_SEGS }),
       F('zone', 'sel', L('Ζώνη (ISAKOS)', 'Zone (ISAKOS)'), { o: ZONES }),
       F('rim', 'num', L('Πλάτος χείλους (rim width)', 'Rim width'), { u: 'mm' }),
@@ -4838,11 +4918,11 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
       F('len', 'num', L('Μήκος', 'Length'), { u: 'mm' }),
       F('qual', 'sel', L('Ποιότητα ιστού', 'Tissue quality'), { o: [O('nondeg', 'Μη εκφυλιστικός', 'Non-degenerative', 'μη εκφυλιστικός ιστός'), O('deg', 'Εκφυλιστικός', 'Degenerative', 'εκφυλιστικός ιστός'), O('undet', 'Αδιευκρίνιστη', 'Undetermined', 'αδιευκρίνιστη ποιότητα ιστού')] }),
       F('stab', 'sel', L('Σταθερότητα (ψηλάφηση)', 'Stability (probing)'), { o: [O('stable', 'Σταθερή', 'Stable', 'σταθερή στην ψηλάφηση'), O('unstable', 'Ασταθής', 'Unstable', 'ασταθής στην ψηλάφηση')] }),
-      F('rootType', 'sel', L('Ρήξη ρίζας (LaPrade)', 'Root tear (LaPrade)'), { o: [O('1', '1 – μερική, σταθερή', '1 – partial, stable'), O('2A', '2A – πλήρης ακτινωτή 0–3 mm από την πρόσφυση', '2A – complete radial 0–3 mm from the root'),
-        O('2B', '2B – πλήρης ακτινωτή 3–6 mm', '2B – complete radial 3–6 mm'), O('2C', '2C – πλήρης ακτινωτή 6–9 mm', '2C – complete radial 6–9 mm'), O('3', '3 – λαβής κάδου με αποκόλληση ρίζας', '3 – bucket-handle with root detachment'),
-        O('4', '4 – σύνθετη λοξή / επιμήκης με αποκόλληση ρίζας', '4 – complex oblique / longitudinal with root detachment'), O('5', '5 – οστική απόσπαση ρίζας', '5 – bony avulsion of the root')], show: when('type', ['root']) }),
-      F('rampType', 'sel', L('Βλάβη ramp (Thaunat)', 'Ramp lesion (Thaunat)'), { o: [O('1', '1 – μηνισκοθυλακική, πολύ περιφερική', '1 – meniscocapsular, very peripheral'), O('2', '2 – μερική άνω, σταθερή', '2 – partial superior, stable'),
-        O('3', '3 – μερική κάτω (κρυφή)', '3 – partial inferior (hidden)'), O('4', '4 – πλήρης στην ερυθρή-ερυθρή ζώνη', '4 – complete, red-red zone'), O('5', '5 – διπλή ρήξη', '5 – double tear')], show: when('type', ['ramp']) }),
+      F('rootType', 'sel', L('Root tear (LaPrade)', 'Root tear (LaPrade)'), { o: [O('1', '1 – partial, stable', '1 – partial, stable'), O('2A', '2A – complete radial 0–3 mm from the root', '2A – complete radial 0–3 mm from the root'),
+        O('2B', '2B – complete radial 3–6 mm', '2B – complete radial 3–6 mm'), O('2C', '2C – complete radial 6–9 mm', '2C – complete radial 6–9 mm'), O('3', '3 – bucket-handle with root detachment', '3 – bucket-handle with root detachment'),
+        O('4', '4 – complex oblique / longitudinal with root detachment', '4 – complex oblique / longitudinal with root detachment'), O('5', '5 – bony avulsion of the root', '5 – bony avulsion of the root')], show: when('type', ['root']) }),
+      F('rampType', 'sel', L('Ramp lesion (Thaunat)', 'Ramp lesion (Thaunat)'), { o: [O('1', '1 – meniscocapsular, very peripheral', '1 – meniscocapsular, very peripheral'), O('2', '2 – partial superior, stable', '2 – partial superior, stable'),
+        O('3', '3 – partial inferior (hidden)', '3 – partial inferior (hidden)'), O('4', '4 – complete, red-red zone', '4 – complete, red-red zone'), O('5', '5 – double tear', '5 – double tear')], show: when('type', ['ramp']) }),
       F('pop', 'sel', L('Σχέση με το ιγνυακό τρήμα', 'Popliteal hiatus'), { o: [O('yes', 'Κεντρικά του ιγνυακού τρήματος', 'Central to the popliteal hiatus', 'κεντρικά του ιγνυακού τρήματος'), O('no', 'Χωρίς σχέση', 'Not involved', '')], show: isS('LM') }),
       F('discoid', 'sel', L('Δισκοειδής μηνίσκος (Watanabe)', 'Discoid meniscus (Watanabe)'), { o: [O('complete', 'Πλήρης', 'Complete', 'πλήρης δισκοειδής μηνίσκος'), O('incomplete', 'Ατελής', 'Incomplete', 'ατελής δισκοειδής μηνίσκος'), O('wrisberg', 'Τύπος Wrisberg', 'Wrisberg variant', 'δισκοειδής μηνίσκος τύπου Wrisberg')], show: isS('LM') }),
       F('tx', 'sel', L('Χειρισμός', 'Treatment'), { o: MEN_TX, tx: true }),
@@ -4963,7 +5043,7 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
     // Labrum – clock face; SLAP per Snyder; Bankart family
     lab: [
       F('type', 'sel', L('Βλάβη', 'Lesion'), { o: [O('slap1', 'SLAP I (Snyder) – ξέφτισμα άνω επιχείλιου', 'SLAP I (Snyder) – fraying', 'βλάβη SLAP τύπου I κατά Snyder'), O('slap2', 'SLAP II (Snyder) – αποκόλληση αγκύρωσης δικεφάλου', 'SLAP II (Snyder) – biceps anchor detached', 'βλάβη SLAP τύπου II κατά Snyder'),
-        O('slap3', 'SLAP III (Snyder) – λαβή κάδου, ακέραιος δικέφαλος', 'SLAP III (Snyder) – bucket-handle, biceps intact', 'βλάβη SLAP τύπου III κατά Snyder'), O('slap4', 'SLAP IV (Snyder) – επέκταση στον δικέφαλο', 'SLAP IV (Snyder) – extends into the biceps', 'βλάβη SLAP τύπου IV κατά Snyder'),
+        O('slap3', 'SLAP III (Snyder) – bucket-handle, biceps intact', 'SLAP III (Snyder) – bucket-handle, biceps intact', 'βλάβη SLAP τύπου III κατά Snyder'), O('slap4', 'SLAP IV (Snyder) – επέκταση στον δικέφαλο', 'SLAP IV (Snyder) – extends into the biceps', 'βλάβη SLAP τύπου IV κατά Snyder'),
         O('bankart', 'Bankart', 'Bankart', 'βλάβη Bankart'), O('bony', 'Οστική Bankart', 'Bony Bankart', 'οστική βλάβη Bankart'), O('alpsa', 'ALPSA', 'ALPSA', 'βλάβη ALPSA'), O('perthes', 'Perthes', 'Perthes', 'βλάβη Perthes'),
         O('glad', 'GLAD', 'GLAD', 'βλάβη GLAD'), O('post', 'Οπίσθια ρήξη επιχείλιου (reverse Bankart)', 'Posterior labral tear (reverse Bankart)', 'οπίσθια ρήξη του επιχείλιου'), O('fray', 'Εκφυλιστικό ξέφτισμα', 'Degenerative fraying', 'εκφυλιστικό ξέφτισμα')] }),
       F('from', 'sel', L('Από (ώρα)', 'From (o\u2019clock)'), { o: HOURS() }), F('to', 'sel', L('Έως (ώρα)', 'To (o\u2019clock)'), { o: HOURS() }),
@@ -4993,8 +5073,8 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
       F('thick', 'sel', L('Πάχος ρήξης', 'Thickness'), { o: [O('partial', 'Μερικού πάχους', 'Partial thickness', 'ρήξη μερικού πάχους'), O('full', 'Ολικού πάχους', 'Full thickness', 'ρήξη ολικού πάχους')] }),
       F('ellSide', 'sel', L('Επιφάνεια (Ellman / Snyder)', 'Side (Ellman / Snyder)'), { o: [O('A', 'A – αρθρική επιφάνεια', 'A – articular side', 'αρθρικής επιφάνειας'), O('B', 'B – θυλακική επιφάνεια', 'B – bursal side', 'θυλακικής επιφάνειας'), O('C', 'C – ενδοτενόντια (Ellman)', 'C – intratendinous (Ellman)', 'ενδοτενόντια')], show: when('thick', ['partial']) }),
       F('ellGr', 'sel', L('Ellman – βάθος', 'Ellman – depth'), { o: [O('1', '1 – < 3 mm'), O('2', '2 – 3–6 mm'), O('3', '3 – > 6 mm')], show: when('thick', ['partial']) }),
-      F('snyP', 'sel', L('Snyder – βαθμός', 'Snyder – grade'), { o: [O('0', '0 – φυσιολογικός'), O('1', 'I – ελάχιστη επιφανειακή βλάβη'), O('2', 'II – ξέφτισμα ινών, < 2 cm'), O('3', 'III – κατακερματισμός ινών, < 3 cm'), O('4', 'IV – εκτεταμένη ρήξη με κρημνό, > 3 cm')], show: when('thick', ['partial']) }),
-      F('snyC', 'sel', L('Snyder – πλήρης ρήξη', 'Snyder – full-thickness'), { o: [O('1', 'C I – μικρή (pinhole)'), O('2', 'C II – μέτρια (< 2 cm), ένας τένοντας'), O('3', 'C III – μεγάλη (3–4 cm), όλος ο τένοντας'), O('4', 'C IV – μαζική, ≥ 2 τένοντες')], show: when('thick', ['full']) }),
+      F('snyP', 'sel', L('Snyder – grade', 'Snyder – grade'), { o: [O('0', '0 – normal', '0 – normal'), O('1', 'I – minimal superficial lesion', 'I – minimal superficial lesion'), O('2', 'II – fiber fraying, < 2 cm', 'II – fiber fraying, < 2 cm'), O('3', 'III – fiber fragmentation, < 3 cm', 'III – fiber fragmentation, < 3 cm'), O('4', 'IV – extensive tear with flap, > 3 cm', 'IV – extensive tear with flap, > 3 cm')], show: when('thick', ['partial']) }),
+      F('snyC', 'sel', L('Snyder – full-thickness', 'Snyder – full-thickness'), { o: [O('1', 'C I – small (pinhole)', 'C I – small (pinhole)'), O('2', 'C II – moderate (< 2 cm), one tendon', 'C II – moderate (< 2 cm), one tendon'), O('3', 'C III – large (3–4 cm), whole tendon', 'C III – large (3–4 cm), whole tendon'), O('4', 'C IV – massive, ≥ 2 tendons', 'C IV – massive, ≥ 2 tendons')], show: when('thick', ['full']) }),
       F('ap', 'num', L('Διάσταση πρόσθια-οπίσθια', 'Anteroposterior size'), { u: 'mm', show: when('thick', ['full']) }),
       F('ml', 'num', L('Διάσταση έσω-έξω (ανάσπαση)', 'Mediolateral size (retraction)'), { u: 'mm', show: when('thick', ['full']) }),
       F('patte', 'sel', L('Ανάσπαση (Patte)', 'Retraction (Patte)'), { o: [O('1', '1 – κοντά στο αποτύπωμα', '1 – near the footprint'), O('2', '2 – στο επίπεδο της κεφαλής', '2 – at the humeral head'), O('3', '3 – στο επίπεδο της ωμογλήνης', '3 – at the glenoid')], show: when('thick', ['full']) }),
@@ -5107,6 +5187,34 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
 
   // ---------- data model ----------
   function empty(joint, side) { var a = { v: 1, joint: joint === 'shoulder' ? 'shoulder' : 'knee', lesions: [], text: '', textEdited: false, otherNormal: false }; if (side === 'L' || side === 'R') a.side = side; return a; }
+  /** Pack stroke points to a compact "x y x y" string (integers). */
+  function packPts(pts) { var out = [], lx, ly; (pts || []).forEach(function (p) { var x = Math.round(+p[0]), y = Math.round(+p[1]); if (!isFinite(x) || !isFinite(y) || (x === lx && y === ly)) return; out.push(x, y); lx = x; ly = y; }); return out.join(' '); }
+  function unpackPts(s) { var n = String(s || '').trim().split(/[\s,]+/).map(Number), p = [], i; for (i = 0; i + 1 < n.length; i += 2) if (isFinite(n[i]) && isFinite(n[i + 1])) p.push([n[i], n[i + 1]]); return p; }
+  function pathOf(pts) { if (!pts || !pts.length) return ''; var d = 'M' + pts[0][0] + ',' + pts[0][1], i; for (i = 1; i < pts.length; i++) d += 'L' + pts[i][0] + ',' + pts[i][1]; return d; }
+  function normStroke(x) {
+    if (!x || typeof x !== 'object') return null;
+    var c = String(x.c || '#c0392b'); if (!/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(c)) c = '#c0392b';
+    var w = +x.w; if (!isFinite(w) || w < 1) w = 3; if (w > 24) w = 24;
+    var pts = Array.isArray(x.pts) ? x.pts : unpackPts(x.p); if (pts.length < 2) return null; if (pts.length > 400) pts = pts.slice(0, 400);
+    return { c: c.toLowerCase(), w: Math.round(w * 10) / 10, p: packPts(pts) };
+  }
+  function normalizeInk(raw) {
+    var out = { pins: [], draw: [] }; if (!raw || typeof raw !== 'object') return out;
+    (Array.isArray(raw.pins) ? raw.pins : []).forEach(function (x) {
+      if (!x || typeof x !== 'object') return;
+      var px = +x.x, py = +x.y; if (!isFinite(px) || !isFinite(py) || px < -200 || py < -200 || px > 1200 || py > 1400) return;
+      var st = (Array.isArray(x.strokes) ? x.strokes : []).map(normStroke).filter(Boolean).slice(0, 80);
+      out.pins.push({ id: x.id && String(x.id).slice(0, 16) || uid(), x: Math.round(px * 10) / 10, y: Math.round(py * 10) / 10, strokes: st });
+    });
+    if (out.pins.length > 40) out.pins = out.pins.slice(0, 40);
+    (Array.isArray(raw.draw) ? raw.draw : []).forEach(function (x) { var st = normStroke(x); if (st) out.draw.push(st); });
+    if (out.draw.length > 200) out.draw = out.draw.slice(0, 200);
+    return out;
+  }
+  function inkOf(a) { return a && a.ink ? a.ink : { pins: [], draw: [] }; }
+  /** Number of handwritten notes: each pin + 1 if there is freehand drawing on the diagram. */
+  function inkCount(a) { var i = inkOf(a); return (i.pins || []).length + ((i.draw || []).length ? 1 : 0); }
+  function setInk(a, ink) { var i = normalizeInk(ink); if (i.pins.length || i.draw.length) a.ink = i; else delete a.ink; return a; }
   function uid() { return 'l' + Math.random().toString(36).slice(2, 9); }
   function clean(v) { return v == null || v === '' || (Array.isArray(v) && !v.length) ? undefined : v; }
   /** Normalise a stored map (unknown structures and attributes dropped, numbers coerced, ids unique). */
@@ -5114,6 +5222,7 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
     a = a && typeof a === 'object' ? a : {}; var joint = a.joint === 'shoulder' || a.joint === 'knee' ? a.joint : (jointHint === 'shoulder' ? 'shoulder' : 'knee');
     var out = empty(joint, a.side), ids = {};
     out.text = typeof a.text === 'string' ? a.text : ''; out.textEdited = !!a.textEdited && !!out.text; out.otherNormal = !!a.otherNormal;
+    var ink = normalizeInk(a.ink); if (ink.pins.length || ink.draw.length) out.ink = ink;
     (Array.isArray(a.lesions) ? a.lesions : []).forEach(function (x) {
       if (!x || !struct(joint, x.s)) return; var l = { id: x.id && !ids[x.id] ? String(x.id) : uid(), s: x.s }; ids[l.id] = 1;
       if (x.normal) { l.normal = true; out.lesions.push(l); return; }
@@ -5186,8 +5295,7 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
       case 'men': {
         var segs = (l.segs || []).map(function (k) { return opt(K('segs'), k).t; });
         if (l.discoid) bits.push(ph(K('discoid'), l.discoid));
-        var onlyRoots = l.type === 'root' && (l.segs || []).length && l.segs.every(function (k) { return k === 'RA' || k === 'RP'; });
-        var main = (onlyRoots ? 'ρήξη' : l.type ? ph(K('type'), l.type) : 'ρήξη') + (l.tdepth ? ' ' + ph(K('tdepth'), l.tdepth) : '') + (segs.length ? ' ' + joinAnd(segs) : '');
+        var main = (l.type ? ph(K('type'), l.type) : 'ρήξη') + (l.tdepth ? ' ' + ph(K('tdepth'), l.tdepth) : '') + (segs.length ? ' ' + joinAnd(segs) : '');
         if (l.type === 'root' && l.rootType) main += ' (LaPrade ' + l.rootType + ')'; if (l.type === 'ramp' && l.rampType) main += ' (Thaunat ' + l.rampType + ')';
         bits.push(main);
         if (l.zone) bits.push('ζώνη ISAKOS ' + ph(K('zone'), l.zone)); if (l.rim) bits.push('πλάτος χείλους ' + nf(l.rim) + ' mm'); if (l.pop === 'yes') bits.push(ph(K('pop'), l.pop));
@@ -5266,7 +5374,7 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
     var o = opt(K('tx'), l.tx); if (!o) return ''; var t = o.el, x = [], dv = function (one, many) { devicesOf(joint, l).forEach(function (d) { x.push(plural(d.n, one || d.u[0], many || d.u[1])); }); };
     switch (s.kind) {
       case 'men':
-        t += ' ' + s.gen; if (l.tx === 'sauc') t = 'Σχηματοποίηση (saucerization) δισκοειδούς ' + s.gen;
+        t += ' ' + s.gen; if (l.tx === 'sauc') t = 'Saucerization δισκοειδούς ' + s.gen;
         if ((l.tx === 'pm' || l.tx === 'sm' || l.tx === 'sauc') && l.exc) x.push('εκτομή ~' + nf(l.exc) + '% του μηνίσκου');
         if (l.tx === 'rep' || l.tx === 'ramp') { if (l.tech) x.push(ph(K('tech'), l.tech)); } if (l.tx === 'root' && l.rtech) x.push(ph(K('rtech'), l.rtech)); dv(); break;
       case 'cart': t += ' ' + s.at; if ((l.tx === 'oats' || l.tx === 'oca') && l.plugs) x.push(plural(l.plugs, 'μόσχευμα', 'μοσχεύματα')); dv(); break;
@@ -5340,6 +5448,7 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
     if (a.otherNormal) { out.push(''); out.push('Οι υπόλοιπες ενδοαρθρικές δομές ελέγχθηκαν χωρίς παθολογικά ευρήματα.'); }
     var tx = []; f.forEach(function (l) { var t = treatmentText(j, l); if (!t) return; var dl = l.s === 'PFT' ? pfDetail(a, l) : []; if (dl.length && l.tx === 'mpfl') t = 'Ανακατασκευή MPFL'; tx.push('– (' + numberOf(a, l.id) + ') ' + t + (dl.length ? ':' : '.')); dl.forEach(function (d) { tx.push('   • ' + d + '.'); }); });
     if (tx.length) { out.push(''); out.push('Χειρισμοί:'); out = out.concat(tx); var dt = deviceTotals(a); if (dt.length) out.push('Σύνολο υλικών: ' + dt.join(', ') + '.'); }
+    var ni = inkCount(a); if (ni) { out.push(''); out.push('Χειρόγραφες σημειώσεις: ' + ni + '.'); }
     return out.join('\n');
   }
   /** Text stored in the note: the doctor's edited text, otherwise the generated one. */
@@ -5396,8 +5505,8 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
     { k: 'cartHi', l: L('Χόνδρινη βλάβη ICRS 3–4', 'Cartilage lesion ICRS 3–4'), joint: 'knee', get: function (a) { return findings(a).some(function (l) { return icrsGrade(l.icrs) >= 3 || l.ob === '3' || l.ob === '4'; }) ? 'yes' : 'no'; } },
     { k: 'acl', l: L('ΠΧΣ (αρθροσκοπικά)', 'ACL (arthroscopy)'), joint: 'knee', get: function (a) { var l = a.lesions.filter(function (x) { return x.s === 'ACL' && x.status; })[0]; return l ? (l.status === 'intact' ? 'intact' : l.status === 'partial' ? 'partial' : 'complete') : null; },
       o: { intact: L('Ακέραιος', 'Intact'), partial: L('Μερική ρήξη', 'Partial tear'), complete: L('Πλήρης / χρόνια ρήξη', 'Complete / chronic tear') } },
-    { k: 'menRoot', l: L('Ρήξη ρίζας μηνίσκου', 'Meniscal root tear'), joint: 'knee', get: function (a) { return findings(a).some(function (l) { return (l.s === 'MM' || l.s === 'LM') && l.type === 'root'; }) ? 'yes' : 'no'; } },
-    { k: 'menRamp', l: L('Βλάβη ramp', 'Ramp lesion'), joint: 'knee', get: function (a) { return findings(a).some(function (l) { return l.s === 'MM' && l.type === 'ramp'; }) ? 'yes' : 'no'; } },
+    { k: 'menRoot', l: L('Meniscal root tear', 'Meniscal root tear'), joint: 'knee', get: function (a) { return findings(a).some(function (l) { return (l.s === 'MM' || l.s === 'LM') && l.type === 'root'; }) ? 'yes' : 'no'; } },
+    { k: 'menRamp', l: L('Ramp lesion', 'Ramp lesion'), joint: 'knee', get: function (a) { return findings(a).some(function (l) { return l.s === 'MM' && l.type === 'ramp'; }) ? 'yes' : 'no'; } },
     { k: 'cuffFT', l: L('Ρήξη στροφικού ολικού πάχους', 'Full-thickness cuff tear'), joint: 'shoulder', get: function (a) { return findings(a).some(function (l) { return struct('shoulder', l.s) && struct('shoulder', l.s).kind === 'cuff' && l.thick === 'full'; }) ? 'yes' : 'no'; } },
     { k: 'cuffSize', l: L('Μέγεθος ρήξης (DeOrio–Cofield)', 'Tear size (DeOrio–Cofield)'), joint: 'shoulder', get: function (a) { var r = ['small', 'medium', 'large', 'massive'], best = -1; findings(a).forEach(function (l) { var c = l.thick === 'full' ? cofield(l) : null; if (c && r.indexOf(c) > best) best = r.indexOf(c); }); return best >= 0 ? r[best] : null; }, o: COFIELD },
     { k: 'instab', l: L('Βλάβη αστάθειας (Bankart / SLAP)', 'Instability lesion (Bankart / SLAP)'), joint: 'shoulder', get: function (a) { var t = findings(a).filter(function (l) { return l.s === 'LAB'; }).map(function (l) { return l.type || ''; }); return t.some(function (v) { return /bankart|bony|alpsa|perthes|glad|post/.test(v); }) ? 'bankart' : t.some(function (v) { return /^slap/.test(v); }) ? 'slap' : 'none'; },
@@ -5438,7 +5547,8 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
     structs: structs, struct: struct, fieldsOf: fieldsOf, visibleFields: visibleFields, field: field, opt: opt, mapSide: mapSide, mx: mx, clockSector: clockSector, hourSpan: hourSpan, defaultHours: defaultHours,
     empty: empty, normalize: normalize, newLesion: newLesion, isNormal: isNormal, findings: findings, numberOf: numberOf, setNormal: setNormal, regionsOf: regionsOf, area: area, cofield: cofield,
     findingText: findingText, treatmentText: treatmentText, generateText: generateText, noteText: noteText, lesionLabel: lesionLabel, studyVars: studyVars, noteMap: noteMap, uid: uid,
-    COMP: COMP, comps: comps, compOf: compOf, icrsGrade: icrsGrade, devicesOf: devicesOf, deviceTotals: deviceTotals, aclSync: aclSync, applyAclSync: applyAclSync, trackOf: trackOf, pfDetail: pfDetail, pfScope: pfScope };
+    COMP: COMP, comps: comps, compOf: compOf, icrsGrade: icrsGrade, devicesOf: devicesOf, deviceTotals: deviceTotals, aclSync: aclSync, applyAclSync: applyAclSync, trackOf: trackOf, pfDetail: pfDetail, pfScope: pfScope,
+    packPts: packPts, unpackPts: unpackPts, pathOf: pathOf, normalizeInk: normalizeInk, inkOf: inkOf, inkCount: inkCount, setInk: setInk };
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
 <script id="ortho-arthro-svg">
@@ -5487,7 +5597,7 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
   var CSS = '.ar-r{cursor:pointer;transition:filter .12s}.ar-r:hover{filter:brightness(.92) drop-shadow(0 0 3px rgba(23,105,209,.85))}.ar-r:focus{outline:none}.ar-r:focus-visible{filter:drop-shadow(0 0 3px #1769d1)}' +
     '.ar-lab{font:600 19px system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;fill:#25404c}.ar-sm{font:500 15px system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;fill:#41606c}' +
     '.ar-ttl{font:700 22px system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;fill:#0b2f3a}.ar-or{font:700 15px system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;fill:#1769d1;letter-spacing:.04em}' +
-    '.ar-zn{font:700 12px system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;fill:#9a6a5e}.ar-num{font:800 17px system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;fill:#fff}.ar-clock{font:600 16px system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;fill:#5b7682}';
+    '.ar-pin{cursor:pointer}.ar-pin:hover{filter:brightness(1.08)}.ar-zn{font:700 12px system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;fill:#9a6a5e}.ar-num{font:800 17px system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;fill:#fff}.ar-clock{font:600 16px system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;fill:#5b7682}';
 
   // ---------- lesion styling ----------
   var CART_C = { 0: '#9fd3b0', 1: '#f2d16b', 2: '#f0a24b', 3: '#e3683b', 4: '#b8322a' };
@@ -5720,6 +5830,28 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
     return h;
   }
 
+  function strokeEl(st, extra) {
+    var pts = A().unpackPts(st.p), d = A().pathOf(pts); if (!d) return '';
+    return '<path d="' + d + '" fill="none" stroke="' + esc(st.c) + '" stroke-width="' + f1(st.w) + '" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"' + (extra || '') + '/>';
+  }
+  function inkLayer(ctx) {
+    var ink = A().inkOf(ctx.a), h = '', inter = ctx.interactive;
+    if ((ink.draw || []).length) h += '<g class="ar-draw" pointer-events="none">' + ink.draw.map(function (st) { return strokeEl(st); }).join('') + '</g>';
+    (ink.pins || []).forEach(function (pn, i) {
+      var n = i + 1, x = pn.x, y = pn.y, lab = 'σ' + n;
+      var body = '<path d="M' + f1(x) + ',' + f1(y + 22) + ' C' + f1(x + 16) + ',' + f1(y + 6) + ' ' + f1(x + 16) + ',' + f1(y - 14) + ' ' + f1(x) + ',' + f1(y - 14) + ' C' + f1(x - 16) + ',' + f1(y - 14) + ' ' + f1(x - 16) + ',' + f1(y + 6) + ' ' + f1(x) + ',' + f1(y + 22) + 'Z" fill="#0f5e73" stroke="#fff" stroke-width="2.5"/>' +
+        txt(x, y - 2, String(n), 'ar-num');
+      // miniature of the handwriting, just above the pin (pin-local 0–280×180 → a 56×36 badge)
+      if (pn.strokes && pn.strokes.length) {
+        var sc = 56 / 280, sy = 36 / 180, ox = x - 28, oy = y - 58;
+        body += '<g transform="translate(' + f1(ox) + ',' + f1(oy) + ') scale(' + sc + ',' + sy + ')" pointer-events="none"><rect x="0" y="0" width="280" height="180" rx="16" fill="#fff" fill-opacity=".92" stroke="#0f5e73" stroke-width="8"/>' +
+          pn.strokes.map(function (st) { return strokeEl({ c: st.c, w: Math.max(8, st.w * 3), p: st.p }); }).join('') + '</g>';
+      }
+      if (inter) h += '<g class="ar-pin" data-pin="' + esc(pn.id) + '" role="button" tabindex="0" aria-label="' + esc(lab) + '"><title>' + esc(lab) + '</title>' + body + '<circle cx="' + f1(x) + '" cy="' + f1(y) + '" r="26" fill="transparent"/></g>';
+      else h += '<g class="ar-pin" data-pin="' + esc(pn.id) + '">' + body + '</g>';
+    });
+    return h;
+  }
   /** opt: { side: 'R'|'L', sel: { s, id }, interactive, lang, prefix, title } → SVG markup. Returns also the anchors via render.last. */
   function render(a, opt) {
     opt = opt || {}; a = A().normalize(a); var joint = a.joint, side = opt.side === 'L' ? 'L' : 'R', lg = opt.lang === 'en' ? 'en' : 'el';
@@ -5727,7 +5859,7 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
     var H = joint === 'shoulder' ? 730 : 1100, body = joint === 'shoulder' ? shoulder(ctx) : knee(ctx);
     var title = opt.title != null ? opt.title : (lg === 'en' ? (side === 'L' ? 'Left ' : 'Right ') + (joint === 'shoulder' ? 'shoulder' : 'knee') : (joint === 'shoulder' ? (side === 'L' ? 'Αριστερός ώμος' : 'Δεξιός ώμος') : (side === 'L' ? 'Αριστερό γόνατο' : 'Δεξί γόνατο')));
     var svg = '<svg xmlns="http://www.w3.org/2000/svg" class="ar-svg" viewBox="0 0 1000 ' + H + '" data-joint="' + joint + '" data-side="' + side + '" role="img" aria-label="' + esc(title) + '" preserveAspectRatio="xMidYMid meet" shape-rendering="geometricPrecision" text-rendering="geometricPrecision">' +
-      '<style>' + CSS + '</style>' + defs(ctx.p) + '<rect x="0" y="0" width="1000" height="' + H + '" fill="#ffffff"/>' + txt(16, 30, title, 'ar-ttl', 'start') + body + badges(ctx) + '</svg>';
+      '<style>' + CSS + '</style>' + defs(ctx.p) + '<rect x="0" y="0" width="1000" height="' + H + '" fill="#ffffff"/>' + txt(16, 30, title, 'ar-ttl', 'start') + body + badges(ctx) + inkLayer(ctx) + '</svg>';
     render.last = { anchors: ctx.anchor, height: H };
     return svg;
   }
@@ -5744,45 +5876,90 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
   var lang = function () { return document.documentElement.lang === 'en' ? 'en' : 'el'; };
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var T = {
-    el: { T: '🗺️ Χάρτης βλαβών', hint: 'Πατήστε μια περιοχή για καταγραφή. Μεγέθυνση: τσίμπημα (κινητό) ή Ctrl + τροχός · μετακίνηση: σύρσιμο όταν είναι μεγεθυμένος.', side: 'Πλευρά χάρτη', R: 'Δεξιά', L: 'Αριστερά',
+    el: { T: '🗺️ Χάρτης βλαβών', hint: 'Πατήστε μια περιοχή και διαλέξτε ταξινόμηση με ένα άγγιγμα. Μεγέθυνση: τσίμπημα ή Ctrl + τροχός · μετακίνηση: σύρσιμο όταν είναι μεγεθυμένος.', side: 'Πλευρά χάρτη', R: 'Δεξιά', L: 'Αριστερά',
       zin: 'Μεγέθυνση', zout: 'Σμίκρυνση', zreset: 'Επαναφορά', full: 'Πλήρης οθόνη', exitFull: 'Έξοδος από πλήρη οθόνη', none: 'Πατήστε μια περιοχή του χάρτη για να καταγράψετε εύρημα και χειρισμό.', list: 'Καταγεγραμμένα ευρήματα',
       empty: 'Δεν έχει καταγραφεί ακόμη κανένα εύρημα.', add: '＋ Νέο εύρημα εδώ', normal: '✓ Φυσιολογικό', isNormal: 'Σημειώθηκε ως φυσιολογικό', unNormal: 'Αναίρεση «φυσιολογικό»', del: '🗑 Διαγραφή ευρήματος', delQ: 'Διαγραφή αυτού του ευρήματος;',
       noLes: 'Δεν υπάρχει καταγεγραμμένο εύρημα σε αυτή τη δομή.', note: 'Σημείωση', text: 'Κείμενο πρακτικού (από τον χάρτη – επεξεργάσιμο)', auto: 'Ενημερώνεται αυτόματα από τον χάρτη.', edited: 'Επεξεργασμένο χειροκίνητα – ο χάρτης δεν το αλλάζει πλέον.',
       regen: '↻ Αντικατάσταση με το αυτόματο κείμενο', regenQ: 'Να αντικατασταθεί το επεξεργασμένο κείμενο με το αυτόματο από τον χάρτη;', other: 'Οι υπόλοιπες ενδοαρθρικές δομές ελέγχθηκαν χωρίς παθολογικά ευρήματα', clear: 'Καθαρισμός χάρτη', clearQ: 'Να διαγραφούν όλα τα ευρήματα του χάρτη;',
       area: 'Εμβαδόν', cof: 'DeOrio–Cofield', sel: 'Επιλογή', at: 'ώρα', leg: ['Ρήξη / πλήρης', 'Μερική', 'ICRS 1', 'ICRS 2', 'ICRS 3', 'ICRS 4', 'Υμένας / θύλακας', 'Φυσιολογικό'], legSel: 'Επιλεγμένη δομή', zones: 'Ζώνες μηνίσκου (ISAKOS)', comp: 'Διαμερίσματα', compHint: 'Πατήστε ένα διαμέρισμα για μεγέθυνση.', scope: 'Μεγέθυνση περιοχής', fFind: 'Εύρημα · ταξινόμηση', fTx: 'Χειρισμός', pfMap: 'Από τον χάρτη (αριθμοί ευρημάτων)', pfNone: 'δεν έχουν σημειωθεί χόνδρινες βλάβες επιγονατίδας / τροχιλίας ή ελεύθερα σωμάτια',
-      track: 'Μέτρηση «Ώμος · απώλεια οστού / track»', trackUse: '⤵ Συμπλήρωση από τη μέτρηση', loss: 'απώλεια', aclNote: 'Στο πρακτικό ΠΧΣ τα πεδία «Έσω μηνίσκος», «Έξω μηνίσκος» και «Χόνδρος» της τεχνικής συμπληρώνονται αυτόματα από τον χάρτη (εκτός αν τα αλλάξετε χειροκίνητα).' },
+      track: 'Μέτρηση «Ώμος · απώλεια οστού / track»', trackUse: '⤵ Συμπλήρωση από τη μέτρηση', loss: 'απώλεια', aclNote: 'Στο πρακτικό ΠΧΣ τα πεδία «Έσω μηνίσκος», «Έξω μηνίσκος» και «Χόνδρος» της τεχνικής συμπληρώνονται αυτόματα από τον χάρτη (εκτός αν τα αλλάξετε χειροκίνητα).',
+      lesMode: 'Βλάβη', inkMode: '✏️ Σημείωση', inkHint: 'Πατήστε στον χάρτη για καρφίτσα. «Σχεδίαση» για να σχεδιάσετε πάνω στο σχέδιο.', inkPin: 'Καρφίτσα', inkDraw: 'Σχεδίαση', inkErase: 'Σβήστρα', inkUndo: 'Αναίρεση', inkClear: 'Καθαρισμός', inkDone: 'Έτοιμο', inkDel: 'Διαγραφή σημείωσης', inkDelQ: 'Διαγραφή αυτής της χειρόγραφης σημείωσης;', inkTitle: 'Χειρόγραφη σημείωση', inkEmpty: 'Γράψτε με το δάχτυλο, το στυλό ή το ποντίκι.', inkPen: 'Πένα', compNorm: '✓ Φυσιολογικό διαμέρισμα', compNormQ: 'Να σημειωθούν όλες οι δομές αυτού του διαμερίσματος ως φυσιολογικές;', closeSheet: 'Κλείσιμο', frequent: 'Συχνά' },
     en: { T: '🗺️ Lesion map', hint: 'Tap a region to record. Zoom: pinch (phone) or Ctrl + wheel · pan: drag when zoomed.', side: 'Map side', R: 'Right', L: 'Left',
       zin: 'Zoom in', zout: 'Zoom out', zreset: 'Reset', full: 'Full screen', exitFull: 'Exit full screen', none: 'Tap a region of the map to record a finding and its treatment.', list: 'Recorded findings',
       empty: 'No findings recorded yet.', add: '＋ New finding here', normal: '✓ Normal', isNormal: 'Marked as normal', unNormal: 'Undo «normal»', del: '🗑 Delete finding', delQ: 'Delete this finding?',
       noLes: 'No finding recorded on this structure.', note: 'Note', text: 'Operative note text (from the map – editable)', auto: 'Updated automatically from the map.', edited: 'Edited by hand – the map no longer changes it.',
       regen: '↻ Replace with the automatic text', regenQ: 'Replace the edited text with the automatic text from the map?', other: 'All other intra-articular structures were inspected and normal', clear: 'Clear map', clearQ: 'Delete all findings of the map?',
       area: 'Area', cof: 'DeOrio–Cofield', sel: 'Selected', at: 'o\u2019clock', leg: ['Tear / complete', 'Partial', 'ICRS 1', 'ICRS 2', 'ICRS 3', 'ICRS 4', 'Synovium / bursa', 'Normal'], legSel: 'Selected structure', zones: 'Meniscal zones (ISAKOS)', comp: 'Compartments', compHint: 'Tap a compartment to zoom.', scope: 'Region close-up', fFind: 'Finding · classification', fTx: 'Treatment', pfMap: 'From the map (finding numbers)', pfNone: 'no patellar / trochlear chondral lesions or loose bodies marked',
-      track: '«Shoulder · bone loss / track» measurement', trackUse: '⤵ Fill in from the measurement', loss: 'loss', aclNote: 'In the ACL note the technique fields «Medial meniscus», «Lateral meniscus» and «Cartilage» are filled in from the map (unless you change them by hand).' }
+      track: '«Shoulder · bone loss / track» measurement', trackUse: '⤵ Fill in from the measurement', loss: 'loss', aclNote: 'In the ACL note the technique fields «Medial meniscus», «Lateral meniscus» and «Cartilage» are filled in from the map (unless you change them by hand).',
+      lesMode: 'Lesion', inkMode: '✏️ Note', inkHint: 'Tap the map to drop a pin. Use «Draw» to sketch on the diagram.', inkPin: 'Pin', inkDraw: 'Draw', inkErase: 'Eraser', inkUndo: 'Undo', inkClear: 'Clear', inkDone: 'Done', inkDel: 'Delete note', inkDelQ: 'Delete this handwritten note?', inkTitle: 'Handwritten note', inkEmpty: 'Write with your finger, stylus or mouse.', inkPen: 'Pen', compNorm: '✓ Compartment normal', compNormQ: 'Mark every structure in this compartment as normal?', closeSheet: 'Close', frequent: 'Recent' }
   };
   var t = function (k) { return T[lang()][k]; };
-  var UI = {}; // per note id: { sel: { s, hit, id }, view: { x, y, w, h }, full }
+  var UI = {}; // per note id: { sel, view, full, mode, inkTool, inkColor, inkId }
+  var INK_COLS = ['#c0392b', '#1a5276', '#1c2833', '#1e8449'];
+  function recGet(kind) { try { return JSON.parse(sessionStorage.getItem('orthoArthroRecent') || '{}')[kind] || []; } catch (e) { return []; } }
+  function recPush(kind, v) { if (!kind || v == null || v === '') return; try { var all = JSON.parse(sessionStorage.getItem('orthoArthroRecent') || '{}'); var a = (all[kind] || []).filter(function (x) { return x !== v; }); a.unshift(v); all[kind] = a.slice(0, 4); sessionStorage.setItem('orthoArthroRecent', JSON.stringify(all)); } catch (e) {} }
+  function shortLab(s) { return String(s || '').replace(/ \([^)]*\)$/, '').split(' – ')[0].split(' · ')[0]; }
+  function primaryK(joint, sid) { var s = AR.struct(joint, sid); return ({ men: 'type', cart: 'icrs', lig: 'status', lab: 'type', cuff: 'thick', lhb: 'find', cap: 'find', hs: 'eng', pft: 'inst', sas: 'burs', acj: 'arth', syn: 'grade', plica: 'loc' })[s ? s.kind : ''] || ''; }
   function jointOf(proc) { return proc === 'SSCOPE' ? 'shoulder' : 'knee'; }
   /** The note's map (created on first use). */
   function mapOf(n) { var f = n.fields; if (!f.arthro || typeof f.arthro !== 'object') f.arthro = AR.empty(jointOf(n.procedure)); if (!Array.isArray(f.arthro.lesions)) f.arthro.lesions = []; return f.arthro; }
   function sideOf(n) { return AR.mapSide(n.fields.arthro, n.fields.side); }
-  function st(n) { var s = UI[n.id]; if (!s) s = UI[n.id] = { sel: null, view: null, full: false }; return s; }
+  function st(n) { var s = UI[n.id]; if (!s) s = UI[n.id] = { sel: null, view: null, full: false, mode: 'les', inkTool: 'pin', inkColor: INK_COLS[0], inkId: null }; return s; }
   function H(n) { return mapOf(n).joint === 'shoulder' ? 730 : 1100; }
 
   // ---------- markup ----------
   function html(n) {
     var a = mapOf(n), lg = lang(), noteSide = n.fields.side, s = st(n);
+    s.sel = null; s.inkId = null; s.full = false; if (s.mode !== 'ink') s.mode = 'les';
     var h = '<fieldset class="opnfs arm" id="armFs" data-note="' + esc(n.id) + '"><legend>' + esc(t('T')) + ' · ' + esc(AR.JOINTS[a.joint][lg]) + '</legend>';
     h += '<p class="muted small armhint">' + esc(t('hint')) + '</p>';
     if (noteSide !== 'R' && noteSide !== 'L') h += '<label class="fld armside">' + esc(t('side')) + ' <select id="armSide"><option value="R"' + (sideOf(n) === 'R' ? ' selected' : '') + '>' + esc(t('R')) + '</option><option value="L"' + (sideOf(n) === 'L' ? ' selected' : '') + '>' + esc(t('L')) + '</option></select></label>';
+    h += modeBar(n);
     h += '<div class="armcomp" id="armComp" role="toolbar" aria-label="' + esc(t('comp')) + '">' + compHtml(n) + '</div>';
     if (n.procedure === 'ACL') h += '<p class="muted small" id="armAclNote">' + esc(t('aclNote')) + '</p>';
-    h += '<div class="armgrid"><div class="armmapcol"><div class="armmap' + (s.full ? ' full' : '') + '" id="armMap" style="--arh:' + H(n) + '"><div class="armsvg" id="armSvg">' + svg(n) + '</div>' +
+    var inkOn = s.mode === 'ink';
+    h += '<div class="armgrid"><div class="armmapcol"><div class="armmap' + (s.full ? ' full' : '') + (inkOn && (s.inkTool === 'draw' || s.inkTool === 'erase') ? ' mapink' : '') + '" id="armMap" style="--arh:' + H(n) + '"><div class="armsvg" id="armSvg">' + svg(n) + '</div>' +
       '<div class="armzoom"><button type="button" class="small" id="armZin" title="' + esc(t('zin')) + '" aria-label="' + esc(t('zin')) + '">＋</button><button type="button" class="small" id="armZout" title="' + esc(t('zout')) + '" aria-label="' + esc(t('zout')) + '">−</button>' +
       '<button type="button" class="small" id="armZreset" title="' + esc(t('zreset')) + '" aria-label="' + esc(t('zreset')) + '">⟲</button><button type="button" class="small" id="armFull" title="' + esc(s.full ? t('exitFull') : t('full')) + '" aria-label="' + esc(s.full ? t('exitFull') : t('full')) + '">' + (s.full ? '✕' : '⛶') + '</button></div>' +
-      '<div class="armzlvl muted small" id="armZl"></div></div>' + legend(a.joint) + '</div>';
-    h += '<div class="armpanel" id="armPanel">' + panel(n) + '</div></div>';
+      '<div class="armzlvl muted small" id="armZl"></div></div>' + legend(a.joint) +
+      '<div class="armsum" id="armSum">' + sumHtml(n) + '</div></div>';
+    var sheet = !!(s.sel && s.sel.s) || (inkOn && s.inkId);
+    h += '<div class="armpanel' + (sheet ? ' sheet' : '') + '" id="armPanel">' + panel(n) + '</div></div>';
     h += textBlock(n) + '</fieldset>';
     return h;
+  }
+  function modeBar(n) {
+    var s = st(n), ink = s.mode === 'ink';
+    var h = '<div class="armmodes' + (ink ? ' ink' : '') + '" id="armModes" role="toolbar">';
+    h += '<button type="button" class="small' + (ink ? '' : ' on') + '" id="armModeLes" aria-pressed="' + (!ink) + '">' + esc(t('lesMode')) + '</button>';
+    h += '<button type="button" class="small' + (ink ? ' on' : '') + '" id="armModeInk" aria-pressed="' + ink + '">' + esc(t('inkMode')) + '</button>';
+    h += '<span class="arminktools" id="armInkTools">';
+    [['pin', 'inkPin', '📍'], ['draw', 'inkDraw', '✏️'], ['erase', 'inkErase', '⌫']].forEach(function (x) {
+      h += '<button type="button" class="small' + (s.inkTool === x[0] ? ' on' : '') + '" id="armInk' + x[0][0].toUpperCase() + x[0].slice(1) + '" data-inktool="' + x[0] + '" title="' + esc(t(x[1])) + '" aria-label="' + esc(t(x[1])) + '">' + x[2] + ' ' + esc(t(x[1])) + '</button>';
+    });
+    INK_COLS.forEach(function (c) { h += '<button type="button" class="armcol' + (s.inkColor === c ? ' on' : '') + '" data-inkcol="' + c + '" style="background:' + c + '" aria-label="' + c + '"></button>'; });
+    h += '<button type="button" class="small" id="armInkUndo" title="' + esc(t('inkUndo')) + '">' + esc(t('inkUndo')) + '</button>';
+    h += '</span></div>';
+    if (ink) h += '<p class="muted small armhint2" id="armInkHint">' + esc(t('inkHint')) + '</p>';
+    return h;
+  }
+  function sumHtml(n) {
+    var a = mapOf(n), lg = lang(), f = AR.findings(a), ni = AR.inkCount(a);
+    var h = '<h4 class="armlh">' + esc(t('list')) + ' (' + f.length + (ni ? ' · σ' + ni : '') + ')</h4>';
+    h += f.length ? '<ol class="armlist" id="armList">' + f.map(function (l, i) { return '<li><button type="button" class="linkish" data-arpick="' + esc(l.id) + '" style="--c:' + SV.lesionColor(a.joint, l) + '"><b class="armn">' + (i + 1) + '</b><span>' + esc(AR.lesionLabel(a.joint, l, lg)) + '</span></button></li>'; }).join('') + '</ol>' : '<p class="muted small" id="armEmpty">' + esc(t('empty')) + '</p>';
+    var pins = AR.inkOf(a).pins || [];
+    if (pins.length) h += '<ol class="armlist" id="armInkList">' + pins.map(function (pn, i) { return '<li><button type="button" class="linkish" data-inkpin="' + esc(pn.id) + '" style="--c:#0f5e73"><b class="armn">' + (i + 1) + '</b><span>' + esc(t('inkTitle')) + ' ' + (i + 1) + '</span></button></li>'; }).join('') + '</ol>';
+    if (a.lesions.length || ni) h += '<p><button type="button" class="small danger" id="armClear">' + esc(t('clear')) + '</button></p>';
+    return h;
+  }
+  function chipsOf(f, v, lg) {
+    if (!f || f.t !== 'sel' || !f.o) return '';
+    var rec = recGet(f.k), ord = rec.concat(f.o.map(function (o) { return o.v; }).filter(function (k) { return rec.indexOf(k) < 0; }));
+    var seen = {};
+    return '<div class="armq" role="listbox" aria-label="' + esc(f.l[lg]) + '">' + ord.map(function (k) {
+      var o = AR.opt(f, k); if (!o || seen[k]) return ''; seen[k] = 1;
+      return '<button type="button" class="armchipq' + (String(v) === o.v ? ' on' : '') + '" data-qk="' + f.k + '" data-qv="' + esc(o.v) + '">' + esc(shortLab(o[lg])) + '</button>';
+    }).join('') + '</div>';
   }
   function legend(joint) {
     var c = ['#d6453d', '#f0a24b', '#f2d16b', '#f0a24b', '#e3683b', '#b8322a', '#c46bb0', '#2f9e5b'];
@@ -5793,10 +5970,12 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
   /** Compartment chips: count of findings (or ✓ when only normal marks), tap → zoom to the compartment. */
   function compHtml(n) {
     var a = mapOf(n), lg = lang(), f = AR.findings(a), s = st(n);
-    return AR.comps(a.joint).map(function (c) {
+    var h = AR.comps(a.joint).map(function (c) {
       var k = f.filter(function (l) { return c.s.indexOf(l.s) >= 0; }).length, nm = !k && a.lesions.some(function (l) { return c.s.indexOf(l.s) >= 0 && AR.isNormal(l); });
       return '<button type="button" class="small armcc' + (s.comp === c.id ? ' on' : '') + (k ? ' has' : nm ? ' ok' : '') + '" data-comp="' + c.id + '" aria-pressed="' + (s.comp === c.id) + '"><span>' + esc(c.l[lg]) + '</span>' + (k ? '<b>' + k + '</b>' : nm ? '<b>✓</b>' : '') + '</button>';
     }).join('');
+    if (s.comp) h += '<button type="button" class="small armcompn" id="armCompNorm">' + esc(t('compNorm')) + '</button>';
+    return h;
   }
   function svg(n) { var s = st(n), out = SV.render(mapOf(n), { side: sideOf(n), sel: s.sel, interactive: true, lang: lang(), prefix: 'arm' }); if (s.view) out = out.replace(/viewBox="[^"]*"/, 'viewBox="' + [s.view.x, s.view.y, s.view.w, s.view.h].map(function (v) { return Math.round(v * 10) / 10; }).join(' ') + '"'); return out; }
   function regionText(a, hit, side) {
@@ -5808,43 +5987,66 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
   }
   function panel(n) {
     var a = mapOf(n), s = st(n), lg = lang(), side = sideOf(n), h = '';
+    if (s.mode === 'ink' && s.inkId) { h += inkEditor(n); return h; }
     if (s.sel && s.sel.s) {
       var S = AR.struct(a.joint, s.sel.s), here = a.lesions.filter(function (l) { return l.s === s.sel.s; }), isN = here.some(function (l) { return l.normal; });
+      h += '<div class="armsheetbar"><span class="muted small">' + esc(t('sel')) + '</span><button type="button" class="small armx" id="armSheetX" aria-label="' + esc(t('closeSheet')) + '">✕</button></div>';
       h += '<div class="armsel" id="armSel" data-s="' + esc(s.sel.s) + '"><div class="armscope" id="armScope" title="' + esc(t('scope')) + '" aria-hidden="true"></div><div class="armselh"><b>' + esc(S ? S.l[lg] : s.sel.s) + '</b>' + (s.sel.hit ? '<span class="muted small"> ' + esc(regionText(a, s.sel.hit, side)) + '</span>' : '') + '</div>';
       var fs = here.filter(function (l) { return !AR.isNormal(l); });
       if (fs.length) h += '<div class="armchips">' + fs.map(function (l) { var k = AR.numberOf(a, l.id); return '<button type="button" class="small armchip' + (s.sel.id === l.id ? ' on' : '') + '" data-arpick="' + esc(l.id) + '"><b>' + k + '</b> ' + esc(AR.lesionLabel(a.joint, l, lg).replace(/^[^–]+– /, '')) + '</button>'; }).join('') + '</div>';
       else if (isN) h += '<p class="ok small" id="armIsN">✓ ' + esc(t('isNormal')) + '</p>';
-      else h += '<p class="muted small">' + esc(t('noLes')) + '</p>';
+      else {
+        h += '<p class="muted small">' + esc(t('noLes')) + '</p>';
+        var pk = primaryK(a.joint, s.sel.s), pf = pk && AR.field(a.joint, s.sel.s, pk);
+        if (pf) h += chipsOf(pf, '', lg);
+      }
       h += '<div class="row armbtns"><button type="button" class="primary small" id="armAdd">' + esc(t('add')) + '</button>' + (isN ? '<button type="button" class="small" id="armUnN">' + esc(t('unNormal')) + '</button>' : '<button type="button" class="small go" id="armNorm">' + esc(t('normal')) + '</button>') + '</div>';
       var cur = s.sel.id && a.lesions.filter(function (l) { return l.id === s.sel.id; })[0];
       if (cur && !cur.normal) h += form(a, cur, n);
       h += '</div>';
     } else h += '<p class="muted" id="armNone">' + esc(t('none')) + '</p>';
-    var f = AR.findings(a);
-    h += '<h4 class="armlh">' + esc(t('list')) + ' (' + f.length + ')</h4>';
-    h += f.length ? '<ol class="armlist" id="armList">' + f.map(function (l, i) { return '<li><button type="button" class="linkish" data-arpick="' + esc(l.id) + '" style="--c:' + SV.lesionColor(a.joint, l) + '"><b class="armn">' + (i + 1) + '</b><span>' + esc(AR.lesionLabel(a.joint, l, lg)) + '</span></button></li>'; }).join('') + '</ol>' : '<p class="muted small" id="armEmpty">' + esc(t('empty')) + '</p>';
-    if (a.lesions.length) h += '<p><button type="button" class="small danger" id="armClear">' + esc(t('clear')) + '</button></p>';
     return h;
   }
   function form(a, l, n) {
-    var lg = lang(), h = '<div class="armform opngrid" id="armForm" data-les="' + esc(l.id) + '"><h5 class="armfh wide">' + esc(t('fFind')) + '</h5>';
+    var lg = lang(), h = '<div class="armform opngrid" id="armForm" data-les="' + esc(l.id) + '"><h5 class="armfh wide">' + esc(t('fFind')) + '</h5>', openAcc = false, closeAcc = function () { if (openAcc) { h += '</div></details>'; openAcc = false; } };
     AR.visibleFields(a.joint, l).forEach(function (f) {
-      if (f.k === 'tx') h += '<h5 class="armfh wide">' + esc(t('fTx')) + '</h5>';
-      if (f.t === 'h') { h += '<h6 class="armfh2 wide">' + esc(f.l[lg]) + '</h6>'; if (f.k === 'h_scope') { var ps = AR.pfScope(a); h += '<div class="opnf wide armlink" id="armPfScope">🗺️ <span class="muted small">' + esc(t('pfMap')) + ':</span> <b>' + esc(ps.length ? ps.join(', ') : t('pfNone')) + '</b></div>'; } return; }
+      if (f.k === 'tx') { closeAcc(); h += '<h5 class="armfh wide">' + esc(t('fTx')) + '</h5>'; }
+      if (f.t === 'h') {
+        closeAcc();
+        var open = (f.k === 'h_ind' || f.k === 'h_scope' || f.k === 'h_conc' || (f.k === 'h_graft' && l.tx === 'mpfl')) ? ' open' : '';
+        h += '<details class="armacc wide"' + open + '><summary class="armfh2">' + esc(f.l[lg]) + '</summary><div class="armaccb">'; openAcc = true;
+        if (f.k === 'h_scope') { var ps = AR.pfScope(a); h += '<div class="opnf wide armlink" id="armPfScope">🗺️ <span class="muted small">' + esc(t('pfMap')) + ':</span> <b>' + esc(ps.length ? ps.join(', ') : t('pfNone')) + '</b></div>'; }
+        return;
+      }
       var v = l[f.k], id = 'arf-' + f.k, lab = '<span>' + esc(f.l[lg]) + (f.u ? ' <span class="muted">(' + esc(f.u) + ')</span>' : '') + '</span>', inp;
-      if (f.t === 'sel') inp = '<select id="' + id + '" data-af="' + f.k + '"><option value="">—</option>' + f.o.map(function (o) { return '<option value="' + esc(o.v) + '"' + (String(v) === o.v ? ' selected' : '') + '>' + esc(o[lg]) + '</option>'; }).join('') + '</select>';
+      if (f.t === 'sel') inp = chipsOf(f, v, lg) + '<select id="' + id + '" class="armsr" data-af="' + f.k + '" tabindex="-1" aria-hidden="true"><option value="">—</option>' + f.o.map(function (o) { return '<option value="' + esc(o.v) + '"' + (String(v) === o.v ? ' selected' : '') + '>' + esc(o[lg]) + '</option>'; }).join('') + '</select>';
       else if (f.t === 'multi') { var opts = f.o.filter(function (o) { return (l.segs || []).indexOf(o.v) >= 0 || (l.type === 'root' ? /^R/.test(o.v) : !/^R/.test(o.v)); }); inp = '<span class="armmulti">' + opts.map(function (o) { return '<label class="armck"><input type="checkbox" data-afm="' + f.k + '" value="' + esc(o.v) + '"' + ((v || []).indexOf(o.v) >= 0 ? ' checked' : '') + '> ' + esc(o[lg]) + '</label>'; }).join('') + '</span>'; }
-      else if (f.t === 'chk') inp = '';
+      else if (f.t === 'chk') { h += '<label class="armck armchk wide"><input type="checkbox" id="' + id + '" data-afc="' + f.k + '"' + (v === 'yes' ? ' checked' : '') + '> ' + esc(f.l[lg]) + '</label>'; return; }
       else if (f.t === 'num') inp = '<input id="' + id + '" data-af="' + f.k + '" type="number" inputmode="decimal" step="any" min="0" value="' + esc(v == null ? '' : v) + '">';
       else inp = '<input id="' + id + '" data-af="' + f.k + '" type="text" value="' + esc(v == null ? '' : v) + '">';
-      if (f.t === 'chk') { h += '<label class="armck armchk wide"><input type="checkbox" id="' + id + '" data-afc="' + f.k + '"' + (v === 'yes' ? ' checked' : '') + '> ' + esc(f.l[lg]) + '</label>'; return; }
-      h += f.t === 'multi' ? '<div class="fld opnf wide" role="group">' + lab + inp + '</div>' : '<label class="fld opnf' + (f.t === 'num' ? ' armnum' : '') + '">' + lab + inp + '</label>';
+      h += f.t === 'multi' ? '<div class="fld opnf wide" role="group">' + lab + inp + '</div>' : '<div class="fld opnf armfld' + (f.t === 'num' ? ' armnum' : '') + '"><label for="' + id + '">' + lab + '</label>' + inp + '</div>';
       if (f.k === 'widmm') h += '<div class="opnf armcalc" id="armArea">' + calcArea(l) + '</div>';
       if (f.k === 'ml') h += '<div class="opnf armcalc" id="armCof">' + calcCof(l) + '</div>';
       if ((f.k === 'track' && l.s === 'HS') || (f.k === 'gbl' && l.s === 'LAB')) h += trackHtml(n, f.k);
     });
+    closeAcc();
     h += '<label class="fld opnf wide"><span>' + esc(t('note')) + '</span><input id="arf-note" data-af="note" type="text" value="' + esc(l.note || '') + '"></label>';
     h += '<div class="opnf wide"><button type="button" class="small danger" id="armDel">' + esc(t('del')) + '</button></div></div>';
+    return h;
+  }
+  function inkEditor(n) {
+    var s = st(n), a = mapOf(n), pins = AR.inkOf(a).pins, pn = pins.filter(function (x) { return x.id === s.inkId; })[0], i = pins.indexOf(pn) + 1;
+    var h = '<div class="arminked" id="armInkEd" data-pin="' + esc(s.inkId || '') + '"><div class="armsheetbar"><b>' + esc(t('inkTitle')) + (i > 0 ? ' ' + i : '') + '</b><button type="button" class="small armx" id="armSheetX" aria-label="' + esc(t('closeSheet')) + '">✕</button></div>';
+    h += '<p class="muted small">' + esc(t('inkEmpty')) + '</p>';
+    h += '<div class="arminkcvwrap"><canvas id="armInkCv" width="560" height="360"></canvas></div>';
+    h += '<div class="arminkbar">';
+    INK_COLS.forEach(function (c) { h += '<button type="button" class="armcol' + (s.inkColor === c ? ' on' : '') + '" data-inkcol="' + c + '" style="background:' + c + '"></button>'; });
+    h += '<button type="button" class="small' + (s.inkTool === 'erase' ? ' on' : '') + '" id="armInkEr2">' + esc(t('inkErase')) + '</button>';
+    h += '<button type="button" class="small" id="armInkUndo2">' + esc(t('inkUndo')) + '</button>';
+    h += '<button type="button" class="small" id="armInkClear2">' + esc(t('inkClear')) + '</button>';
+    h += '<button type="button" class="primary small" id="armInkDone">' + esc(t('inkDone')) + '</button>';
+    h += '<button type="button" class="small danger" id="armInkDel">' + esc(t('inkDel')) + '</button>';
+    h += '</div></div>';
     return h;
   }
   function trackHtml(n, k) {
@@ -5873,7 +6075,8 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
     };
     var refreshComp = function () { var c = $('armComp'); if (c) { c.innerHTML = compHtml(n); bindComp(); } };
     var refreshSvg = function () { var b = $('armSvg'); if (b) b.innerHTML = svg(n); zl(); };
-    var refreshPanel = function () { var p = $('armPanel'); if (p) { p.innerHTML = panel(n); bindPanel(); scope(); } };
+    var refreshSum = function () { var e = $('armSum'); if (e) { e.innerHTML = sumHtml(n); bindSum(); } };
+    var refreshPanel = function () { var p = $('armPanel'); if (p) { var sheet = !!(s.sel && s.sel.s) || (s.mode === 'ink' && s.inkId); p.classList.toggle('sheet', sheet); p.innerHTML = panel(n); bindPanel(); scope(); bindInkEd(); document.body.classList.toggle('arm-sheet', sheet && p.getBoundingClientRect().width > 0); } };
     /** Close-up of the selected region (static copy of the drawing, viewBox around the region), styled as a scope view. */
     function scope() {
       var el = $('armScope'), e = svgEl && svgEl(); if (!el || !e || !s.sel) return; var hit = s.sel.hit || { s: s.sel.s };
@@ -5892,9 +6095,14 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
         if (!bb) return; var B = base(), pad = 30, w = Math.max(bb.r - bb.x + 2 * pad, (bb.b - bb.y + 2 * pad) * B.w / B.h);
         s.comp = id; setView({ x: (bb.x + bb.r) / 2 - w / 2, y: (bb.y + bb.b) / 2 - w * B.h / B.w / 2, w: w }); refreshComp();
       }; });
+      if ($('armCompNorm')) $('armCompNorm').onclick = function () {
+        var cp = AR.comps(a.joint).filter(function (x) { return x.id === s.comp; })[0]; if (!cp) return;
+        if (AR.findings(a).some(function (l) { return cp.s.indexOf(l.s) >= 0; }) && !window.confirm(t('compNormQ'))) return;
+        cp.s.forEach(function (sid) { AR.setNormal(a, sid, true); }); if (s.sel && cp.s.indexOf(s.sel.s) >= 0) s.sel.id = null; all(true);
+      };
     }
     var refreshText = function () { var ta = $('armText'); if (ta && !a.textEdited && document.activeElement !== ta) ta.value = AR.noteText(a, sideOf(n)); };
-    var all = function (now) { changed(now); refreshSvg(); refreshPanel(); refreshText(); refreshComp(); };
+    var all = function (now) { changed(now); refreshSvg(); refreshPanel(); refreshSum(); refreshText(); refreshComp(); };
     function zl() { var e = $('armZl'), base = 1000; if (e) e.textContent = s.view && s.view.w < base - 1 ? '×' + (Math.round(base / s.view.w * 10) / 10).toString().replace('.', ',') : ''; var m = $('armMap'); if (m) m.style.touchAction = s.view && s.view.w < base - 1 ? 'none' : 'pan-y'; }
     function select(hit) {
       var here = AR.findings(a).filter(function (l) { return l.s === hit.s; }), key = hit.s + (hit.seg ? ':' + hit.seg + (hit.zone ? ':' + hit.zone : '') : '') + (hit.h ? ':' + hit.h : '');
@@ -5904,14 +6112,35 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
       refreshSvg(); refreshPanel();
       var p = $('armSel'), mp = $('armMap'); if (p && mp && p.scrollIntoView && p.getBoundingClientRect().top >= mp.getBoundingClientRect().bottom - 2) p.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); // panel stacked under the map (phone)
     }
+    function pickLes(id) {
+      var l = a.lesions.filter(function (x) { return x.id === id; })[0]; if (!l) return;
+      var rs = AR.regionsOf(l)[0] || l.s, q = rs.split(':'), hit = { s: l.s }; if (q[1] && /^\d+$/.test(q[1])) hit.h = +q[1]; else if (q[1]) { hit.seg = q[1]; if (q[2]) hit.zone = q[2]; }
+      s.mode = 'les'; s.inkId = null; s.sel = { s: l.s, hit: hit, id: l.id }; refreshSvg(); refreshPanel(); var f = $('armForm'); if (f && f.scrollIntoView) f.scrollIntoView({ block: 'nearest' });
+    }
+    function ensureLes() {
+      if (s.sel && s.sel.id) return a.lesions.filter(function (x) { return x.id === s.sel.id; })[0];
+      var l = AR.newLesion(a.joint, (s.sel && s.sel.hit) || { s: s.sel.s }, sideOf(n)); AR.setNormal(a, s.sel.s, false); a.lesions.push(l); s.sel.id = l.id; return l;
+    }
+    function bindSum() {
+      var e = $('armSum'); if (!e) return;
+      e.querySelectorAll('[data-arpick]').forEach(function (b) { b.onclick = function () { pickLes(b.dataset.arpick); }; });
+      e.querySelectorAll('[data-inkpin]').forEach(function (b) { b.onclick = function () { openPin(b.dataset.inkpin); }; });
+      if ($('armClear')) $('armClear').onclick = function () { if (!window.confirm(t('clearQ'))) return; a.lesions = []; s.sel = null; all(true); };
+    }
     function bindPanel() {
       var p = $('armPanel'); if (!p) return;
-      p.querySelectorAll('[data-arpick]').forEach(function (b) { b.onclick = function () { var l = a.lesions.filter(function (x) { return x.id === b.dataset.arpick; })[0]; if (!l) return; var rs = AR.regionsOf(l)[0] || l.s, q = rs.split(':'), hit = { s: l.s }; if (q[1] && /^\d+$/.test(q[1])) hit.h = +q[1]; else if (q[1]) { hit.seg = q[1]; if (q[2]) hit.zone = q[2]; } s.sel = { s: l.s, hit: hit, id: l.id }; refreshSvg(); refreshPanel(); var f = $('armForm'); if (f && f.scrollIntoView) f.scrollIntoView({ block: 'nearest' }); }; });
-      if ($('armAdd')) $('armAdd').onclick = function () { var l = AR.newLesion(a.joint, s.sel.hit || { s: s.sel.s }, sideOf(n)); AR.setNormal(a, s.sel.s, false); a.lesions.push(l); s.sel.id = l.id; all(true); var f = $('armForm'); var first = f && f.querySelector('select,input'); if (first && first.focus) first.focus({ preventScroll: true }); };
+      p.querySelectorAll('[data-arpick]').forEach(function (b) { b.onclick = function () { pickLes(b.dataset.arpick); }; });
+      if ($('armSheetX')) $('armSheetX').onclick = function () { s.sel = null; s.inkId = null; refreshSvg(); refreshPanel(); };
+      p.querySelectorAll('[data-qk]').forEach(function (b) { b.onclick = function () {
+        var les = ensureLes(); les[b.dataset.qk] = b.dataset.qv; recPush(b.dataset.qk, b.dataset.qv);
+        if (b.dataset.qk === 'type' && les.s === 'LAB' && les.from && les.from === les.to) { var dh = AR.defaultHours(les.type, sideOf(n)); if (dh && AR.hourSpan(dh[0], dh[1]).indexOf(+les.from) >= 0) { les.from = String(dh[0]); les.to = String(dh[1]); } }
+        if (b.dataset.qk === 'type' && (les.s === 'MM' || les.s === 'LM')) { if (les.type === 'root') { les.segs = (les.segs || []).filter(function (x) { return /^R/.test(x); }); if (!les.segs.length) les.segs = ['RP']; delete les.zone; } else if ((les.segs || []).some(function (x) { return /^R/.test(x); })) les.segs = les.segs.filter(function (x) { return !/^R/.test(x); }); }
+        all(true);
+      }; });
+      if ($('armAdd')) $('armAdd').onclick = function () { var l = AR.newLesion(a.joint, s.sel.hit || { s: s.sel.s }, sideOf(n)); AR.setNormal(a, s.sel.s, false); a.lesions.push(l); s.sel.id = l.id; all(true); var f = $('armForm'); var first = f && f.querySelector('select,input:not(.armsr)'); if (first && first.focus) first.focus({ preventScroll: true }); };
       if ($('armNorm')) $('armNorm').onclick = function () { if (a.lesions.some(function (l) { return l.s === s.sel.s && !l.normal; }) && !window.confirm(t('delQ'))) return; AR.setNormal(a, s.sel.s, true); s.sel.id = null; all(true); };
       if ($('armUnN')) $('armUnN').onclick = function () { AR.setNormal(a, s.sel.s, false); all(true); };
       if ($('armDel')) $('armDel').onclick = function () { if (!window.confirm(t('delQ'))) return; a.lesions = a.lesions.filter(function (l) { return l.id !== s.sel.id; }); s.sel.id = null; all(true); };
-      if ($('armClear')) $('armClear').onclick = function () { if (!window.confirm(t('clearQ'))) return; a.lesions = []; s.sel = null; all(true); };
       var fm = $('armForm'); if (!fm) return; var les = a.lesions.filter(function (l) { return l.id === fm.dataset.les; })[0]; if (!les) return;
       if ($('armTrackUse')) $('armTrackUse').onclick = function () { var A0 = window.__orthoProms, tr = A0 && AR.trackOf(A0.store, n.patientId, n.fields.side === 'R' || n.fields.side === 'L' ? n.fields.side : ''); if (!tr) return; if ($('armTrack').dataset.k === 'track') { if (tr.track) les.track = tr.track; } else if (tr.lossPct != null) les.gbl = Math.round(tr.lossPct * 10) / 10; all(true); };
       var read = function (inp) { var k = inp.dataset.af, f = AR.field(a.joint, les.s, k), v = inp.value; if (f && f.t === 'num') { v = v === '' ? '' : parseFloat(String(v).replace(',', '.')); if (v !== '' && !isFinite(v)) v = ''; } if (v === '' || v == null) delete les[k]; else les[k] = v; };
@@ -5928,6 +6157,63 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
       fm.querySelectorAll('[data-afm]').forEach(function (cb) { cb.onchange = function () { var k = cb.dataset.afm, cur = (les[k] || []).slice(); if (cb.checked) { if (cur.indexOf(cb.value) < 0) cur.push(cb.value); } else cur = cur.filter(function (x) { return x !== cb.value; }); cur = AR.MEN_SEGS.map(function (o) { return o.v; }).filter(function (x) { return cur.indexOf(x) >= 0; }); if (cur.length) les[k] = cur; else delete les[k]; all(true); }; });
     }
     bindPanel();
+    bindSum();
+    function saveInk() { AR.setInk(a, AR.inkOf(a)); }
+    function openPin(id) { s.mode = 'ink'; s.inkId = id; s.sel = null; refreshSvg(); refreshPanel(); bindModes(); }
+    function bindModes() {
+      var fs = $('armFs'); if (fs) fs.classList.toggle('ink', s.mode === 'ink');
+      if ($('armModeLes')) $('armModeLes').classList.toggle('on', s.mode !== 'ink');
+      if ($('armModeInk')) $('armModeInk').classList.toggle('on', s.mode === 'ink');
+      if ($('armModes')) $('armModes').classList.toggle('ink', s.mode === 'ink');
+      var m = $('armMap'); if (m) m.classList.toggle('mapink', s.mode === 'ink' && (s.inkTool === 'draw' || s.inkTool === 'erase'));
+      if ($('armModeLes')) $('armModeLes').onclick = function () { s.mode = 'les'; s.inkId = null; var m = $('armMap'); if (m) m.classList.remove('mapink'); all(true); bindModes(); };
+      if ($('armModeInk')) $('armModeInk').onclick = function () { s.mode = 'ink'; s.sel = null; s.inkTool = s.inkTool || 'pin'; var m = $('armMap'); if (m) m.classList.toggle('mapink', s.inkTool === 'draw' || s.inkTool === 'erase'); refreshPanel(); bindModes(); var modes = $('armModes'); if (modes) { modes.classList.add('ink'); } if (!$('armInkHint')) { var hint = document.createElement('p'); hint.className = 'muted small armhint2'; hint.id = 'armInkHint'; hint.textContent = t('inkHint'); modes.parentNode.insertBefore(hint, modes.nextSibling); } };
+      document.querySelectorAll('[data-inktool]').forEach(function (b) { b.onclick = function () { s.inkTool = b.dataset.inktool; if (s.inkTool !== 'erase' && s.mode === 'ink') { /* keep color */ } var m = $('armMap'); if (m) m.classList.toggle('mapink', s.mode === 'ink' && (s.inkTool === 'draw' || s.inkTool === 'erase')); document.querySelectorAll('[data-inktool]').forEach(function (x) { x.classList.toggle('on', x === b); }); }; });
+      document.querySelectorAll('#armModes [data-inkcol], #armInkEd [data-inkcol]').forEach(function (b) { b.onclick = function () { s.inkColor = b.dataset.inkcol; document.querySelectorAll('[data-inkcol]').forEach(function (x) { x.classList.toggle('on', x.dataset.inkcol === s.inkColor); }); }; });
+      if ($('armInkUndo')) $('armInkUndo').onclick = function () {
+        var ink = AR.inkOf(a);
+        if (s.inkId) { var pn = ink.pins.filter(function (x) { return x.id === s.inkId; })[0]; if (pn && pn.strokes.length) { pn.strokes.pop(); saveInk(); all(true); bindInkEd(); return; } }
+        if (ink.draw.length) { ink.draw.pop(); saveInk(); all(true); }
+      };
+    }
+    function inkPinAt(x, y) {
+      var pins = AR.inkOf(a).pins, best = null, bd = 28;
+      pins.forEach(function (pn) { var d = Math.hypot(pn.x - x, pn.y - y); if (d < bd) { bd = d; best = pn; } });
+      return best;
+    }
+    function addPin(x, y) {
+      var ink = AR.inkOf(a), id = AR.uid();
+      ink.pins = ink.pins.concat([{ id: id, x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, strokes: [] }]);
+      AR.setInk(a, ink); s.inkId = id; s.mode = 'ink'; s.sel = null; all(true); bindInkEd();
+    }
+    function bindInkEd() {
+      var cv = $('armInkCv'); if (!cv) return;
+      var ink = AR.inkOf(a), pn = ink.pins.filter(function (x) { return x.id === s.inkId; })[0]; if (!pn) return;
+      var ctx = cv.getContext('2d'), W = cv.width, H = cv.height, sx = W / 280, sy = H / 180, tool = 'pen', draft = null;
+      function paint() {
+        ctx.clearRect(0, 0, W, H); ctx.fillStyle = '#f7fafb'; ctx.fillRect(0, 0, W, H);
+        (pn.strokes || []).forEach(function (st) { var pts = AR.unpackPts(st.p); if (pts.length < 2) return; ctx.beginPath(); ctx.strokeStyle = st.c; ctx.lineWidth = st.w * sx; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.moveTo(pts[0][0] * sx, pts[0][1] * sy); for (var i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0] * sx, pts[i][1] * sy); ctx.stroke(); });
+        if (draft && draft.length > 1) { ctx.beginPath(); ctx.strokeStyle = s.inkColor; ctx.lineWidth = 3 * sx; ctx.lineCap = 'round'; ctx.moveTo(draft[0][0] * sx, draft[0][1] * sy); for (var i = 1; i < draft.length; i++) ctx.lineTo(draft[i][0] * sx, draft[i][1] * sy); ctx.stroke(); }
+      }
+      paint();
+      function loc(e) { var r = cv.getBoundingClientRect(); return [Math.max(0, Math.min(280, (e.clientX - r.left) / r.width * 280)), Math.max(0, Math.min(180, (e.clientY - r.top) / r.height * 180))]; }
+      function hitStroke(pt) {
+        var i, j, pts, k;
+        for (i = pn.strokes.length - 1; i >= 0; i--) { pts = AR.unpackPts(pn.strokes[i].p); for (j = 0; j < pts.length; j++) { if (Math.hypot(pts[j][0] - pt[0], pts[j][1] - pt[1]) < 10) return i; } }
+        return -1;
+      }
+      function commit() { if (!draft || draft.length < 2) { draft = null; return; } pn.strokes.push({ c: s.inkColor, w: 3, p: AR.packPts(draft) }); draft = null; saveInk(); changed(true); paint(); refreshSvg(); refreshText(); refreshSum(); }
+      cv.onpointerdown = function (e) { e.preventDefault(); try { cv.setPointerCapture(e.pointerId); } catch (x) {} var p0 = loc(e); if ((s.inkTool === 'erase') || tool === 'erase') { var hi = hitStroke(p0); if (hi >= 0) { pn.strokes.splice(hi, 1); saveInk(); changed(true); paint(); refreshSvg(); refreshSum(); } return; } draft = [p0]; };
+      cv.onpointermove = function (e) { if (!draft) { if ((s.inkTool === 'erase') && e.buttons) { var hi = hitStroke(loc(e)); if (hi >= 0) { pn.strokes.splice(hi, 1); saveInk(); paint(); } } return; } draft.push(loc(e)); paint(); };
+      cv.onpointerup = function () { commit(); }; cv.onpointercancel = function () { draft = null; paint(); };
+      if ($('armInkEr2')) $('armInkEr2').onclick = function () { s.inkTool = s.inkTool === 'erase' ? 'pin' : 'erase'; this.classList.toggle('on', s.inkTool === 'erase'); };
+      if ($('armInkUndo2')) $('armInkUndo2').onclick = function () { if (pn.strokes.length) { pn.strokes.pop(); saveInk(); all(true); bindInkEd(); } };
+      if ($('armInkClear2')) $('armInkClear2').onclick = function () { pn.strokes = []; saveInk(); all(true); bindInkEd(); };
+      if ($('armInkDone')) $('armInkDone').onclick = function () { s.inkId = null; refreshPanel(); refreshSvg(); bindModes(); };
+      if ($('armInkDel')) $('armInkDel').onclick = function () { if (!window.confirm(t('inkDelQ'))) return; var ink = AR.inkOf(a); ink.pins = ink.pins.filter(function (x) { return x.id !== s.inkId; }); AR.setInk(a, ink); s.inkId = null; all(true); };
+      document.querySelectorAll('#armInkEd [data-inkcol]').forEach(function (b) { b.onclick = function () { s.inkColor = b.dataset.inkcol; s.inkTool = 'pin'; document.querySelectorAll('[data-inkcol]').forEach(function (x) { x.classList.toggle('on', x.dataset.inkcol === s.inkColor); }); var er = $('armInkEr2'); if (er) er.classList.remove('on'); }; });
+    }
+    bindModes();
     // text
     var ta = $('armText');
     ta.oninput = function () { a.text = ta.value; a.textEdited = true; var e = $('armTextSt'); if (e) { e.textContent = t('edited'); e.className = 'small warn'; } if (!$('armRegen')) { var b = document.createElement('button'); b.type = 'button'; b.className = 'small'; b.id = 'armRegen'; b.textContent = t('regen'); e.parentNode.appendChild(b); b.onclick = regen; } ctx.onChange(false); };
@@ -5950,25 +6236,42 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
     $('armFull').onclick = function () { s.full = !s.full; map.classList.toggle('full', s.full); document.body.classList.toggle('arm-noscroll', s.full); fullBtn(); };
     map.addEventListener('wheel', function (e) { if (!e.ctrlKey && !e.metaKey && !s.view) return; e.preventDefault(); var p = toSvg(e.clientX, e.clientY); zoomAt(p[0], p[1], Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0022))); }, { passive: false });
     var ptrs = {}, g = null;
-    map.addEventListener('pointerdown', function (e) { if (e.target.closest('.armzoom')) return; ptrs[e.pointerId] = { x: e.clientX, y: e.clientY }; var ids = Object.keys(ptrs);
-      if (ids.length === 1) g = { mode: 'tap', x0: e.clientX, y0: e.clientY, t0: Date.now(), v0: cur(), target: e.target, moved: 0 };
-      else if (ids.length === 2) { var a1 = ptrs[ids[0]], a2 = ptrs[ids[1]], mid = toSvg((a1.x + a2.x) / 2, (a1.y + a2.y) / 2); g = { mode: 'pinch', d0: Math.hypot(a1.x - a2.x, a1.y - a2.y) || 1, v0: cur(), mid: mid }; }
+    var inkDraft = null;
+    map.addEventListener('pointerdown', function (e) { if (e.target.closest('.armzoom') || e.target.closest('.armmodes')) return; ptrs[e.pointerId] = { x: e.clientX, y: e.clientY }; var ids = Object.keys(ptrs);
+      if (ids.length === 2) { var a1 = ptrs[ids[0]], a2 = ptrs[ids[1]], mid = toSvg((a1.x + a2.x) / 2, (a1.y + a2.y) / 2); inkDraft = null; g = { mode: 'pinch', d0: Math.hypot(a1.x - a2.x, a1.y - a2.y) || 1, v0: cur(), mid: mid }; }
+      else if (ids.length === 1 && s.mode === 'ink' && (s.inkTool === 'draw' || s.inkTool === 'erase')) { var p0 = toSvg(e.clientX, e.clientY); g = { mode: 'ink', tool: s.inkTool, moved: 0, x0: e.clientX, y0: e.clientY }; inkDraft = [p0]; e.preventDefault(); }
+      else if (ids.length === 1) g = { mode: 'tap', x0: e.clientX, y0: e.clientY, t0: Date.now(), v0: cur(), target: e.target, moved: 0 };
       try { map.setPointerCapture(e.pointerId); } catch (x) {} });
     map.addEventListener('pointermove', function (e) { if (!ptrs[e.pointerId] || !g) return; ptrs[e.pointerId] = { x: e.clientX, y: e.clientY }; var ids = Object.keys(ptrs);
       if (g.mode === 'pinch' && ids.length >= 2) { var a1 = ptrs[ids[0]], a2 = ptrs[ids[1]], d = Math.hypot(a1.x - a2.x, a1.y - a2.y), k = d / g.d0, b = base(), w = Math.max(b.w / 8, Math.min(b.w, g.v0.w / k)), r = w / g.v0.w; setView({ x: g.mid[0] - (g.mid[0] - g.v0.x) * r, y: g.mid[1] - (g.mid[1] - g.v0.y) * r, w: w }); e.preventDefault(); return; }
+      if (g.mode === 'ink') { g.moved = Math.max(g.moved, Math.hypot(e.clientX - g.x0, e.clientY - g.y0)); if (inkDraft) inkDraft.push(toSvg(e.clientX, e.clientY)); e.preventDefault(); return; }
       if (g.mode === 'tap' || g.mode === 'pan') { var dx = e.clientX - g.x0, dy = e.clientY - g.y0; g.moved = Math.max(g.moved, Math.hypot(dx, dy)); if (g.moved > 8 && s.view) { g.mode = 'pan'; var m = svgEl().getScreenCTM(), sc = m ? m.a : 1; setView({ x: g.v0.x - dx / sc, y: g.v0.y - dy / sc, w: g.v0.w }); e.preventDefault(); } } });
     function up(e) { var gg = g; delete ptrs[e.pointerId]; if (!Object.keys(ptrs).length) g = null; else if (gg && gg.mode === 'pinch') g = { mode: 'none' };
-      if (e.type === 'pointerup' && gg && gg.mode === 'tap' && gg.moved <= 8) { var el = (document.elementFromPoint(e.clientX, e.clientY) || gg.target); var r = el && el.closest ? el.closest('.ar-r') : null; if (r && box.contains(r)) select(hitOf(r)); } }
+      if (e.type === 'pointerup' && gg && gg.mode === 'ink') {
+        var ink = AR.inkOf(a);
+        if (gg.tool === 'erase') { var last = inkDraft && inkDraft[inkDraft.length - 1]; if (last) { ink.draw = ink.draw.filter(function (st) { return AR.unpackPts(st.p).every(function (pt) { return Math.hypot(pt[0] - last[0], pt[1] - last[1]) > 14; }) || AR.unpackPts(st.p).every(function (pt) { return inkDraft.every(function (q) { return Math.hypot(pt[0] - q[0], pt[1] - q[1]) > 12; }); }); }); AR.setInk(a, ink); all(true); } inkDraft = null; return; }
+        if (inkDraft && inkDraft.length >= 2) { ink.draw = ink.draw.concat([{ c: s.inkColor, w: 3, p: AR.packPts(inkDraft) }]); AR.setInk(a, ink); all(true); }
+        inkDraft = null; return;
+      }
+      if (e.type === 'pointerup' && gg && gg.mode === 'tap' && gg.moved <= 8) {
+        var el = (document.elementFromPoint(e.clientX, e.clientY) || gg.target);
+        if (s.mode === 'ink') {
+          var pinEl = el && el.closest && el.closest('.ar-pin'), pt = toSvg(e.clientX, e.clientY), hit = pinEl ? AR.inkOf(a).pins.filter(function (x) { return x.id === pinEl.dataset.pin; })[0] : inkPinAt(pt[0], pt[1]);
+          if (hit) openPin(hit.id); else if (s.inkTool !== 'draw' && s.inkTool !== 'erase') addPin(pt[0], pt[1]);
+          return;
+        }
+        var r = el && el.closest ? el.closest('.ar-r') : null; if (r && box.contains(r)) select(hitOf(r));
+      } }
     map.addEventListener('pointerup', up); map.addEventListener('pointercancel', up);
-    box.addEventListener('keydown', function (e) { if (e.key !== 'Enter' && e.key !== ' ') return; var r = e.target.closest && e.target.closest('.ar-r'); if (!r) return; e.preventDefault(); select(hitOf(r)); });
-    bindComp(); scope(); zl();
+    box.addEventListener('keydown', function (e) { if (e.key !== 'Enter' && e.key !== ' ') return; var r = e.target.closest && e.target.closest('.ar-r'); var pn = e.target.closest && e.target.closest('.ar-pin'); if (pn) { e.preventDefault(); openPin(pn.dataset.pin); return; } if (!r) return; e.preventDefault(); select(hitOf(r)); });
+    bindComp(); scope(); zl(); bindModes();
   }
   function hitOf(r) { var d = r.dataset, h = { s: d.s }; if (d.seg) h.seg = d.seg; if (d.zone) h.zone = d.zone; if (d.h) h.h = +d.h; return h; }
 
   // ---------- print (operative note A4 + per-patient PDF) ----------
   /** Static map + numbered findings + text. opt: { text: true|false, prefix } */
   function printHtml(n, opt) {
-    opt = opt || {}; var a = AR.normalize(n.fields && n.fields.arthro, jointOf(n.procedure)); if (!a.lesions.length && !(a.textEdited && a.text)) return '';
+    opt = opt || {}; var a = AR.normalize(n.fields && n.fields.arthro, jointOf(n.procedure)); if (!a.lesions.length && !(a.textEdited && a.text) && !AR.inkCount(a)) return '';
     var side = AR.mapSide(a, n.fields.side), f = AR.findings(a), norm = a.lesions.filter(function (l) { return AR.isNormal(l); });
     var h = '<div class="arp"><div class="arp-map">' + SV.render(a, { side: side, interactive: false, lang: 'el', prefix: opt.prefix || ('arp' + String(n.id).replace(/\W/g, '')) }) + '</div><div class="arp-side">';
     if (f.length) h += '<ol class="arp-list">' + f.map(function (l) { return '<li><i style="background:' + SV.lesionColor(a.joint, l) + '"></i>' + esc(AR.lesionLabel(a.joint, l, 'el')) + '</li>'; }).join('') + '</ol>';
@@ -5977,7 +6280,17 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
     if (opt.text !== false) h += '<div class="arp-text">' + esc(AR.noteText(a, side)) + '</div>';
     return h;
   }
-  window.OrthoArthroUI = { html: html, bind: bind, printHtml: printHtml, mapOf: mapOf, jointOf: jointOf, get ui() { return UI; } };
+  /** Compact static map for the patient timeline (lesions + handwritten ink). No data changes. */
+  function thumbHtml(n, opt) {
+    opt = opt || {}; if (!n) return '';
+    var a = AR.normalize(n.fields && n.fields.arthro, jointOf(n.procedure));
+    var side = AR.mapSide(a, n.fields && n.fields.side);
+    var pre = 'ath' + String(n.id || 'x').replace(/\W/g, '');
+    var svg = SV.render(a, { side: side, interactive: false, lang: opt.lang || lang(), prefix: pre });
+    var lab = opt.label || (lang() === 'en' ? 'Open lesion map' : 'Άνοιγμα χάρτη βλαβών');
+    return '<button type="button" class="armthumb" data-armopen="' + esc(n.id) + '" aria-label="' + esc(lab) + '">' + svg + '</button>';
+  }
+  window.OrthoArthroUI = { html: html, bind: bind, printHtml: printHtml, thumbHtml: thumbHtml, mapOf: mapOf, jointOf: jointOf, get ui() { return UI; } };
 })();
 </script>
 <!-- ===== Operative note (Πρακτικό χειρουργείου): schema core (pure; tested in Node) + doctor-side editor/print UI ===== -->
@@ -6148,6 +6461,9 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
   function procOf(proc) { return SPEC[proc] ? proc : 'OTHER'; }
   function arthroJoint(proc) { return ARTHRO_PROCS[proc] || null; }
   function isScope(proc) { return proc === 'KSCOPE' || proc === 'SSCOPE'; }
+  /** True when the note carries (or can carry) the lesion map: KSCOPE / SSCOPE / ACL, or any note that already has fields.arthro. */
+  function hasArthro(n) { if (!n) return false; if (arthroJoint(n.procedure)) return true; var a = n.fields && n.fields.arthro; return !!(a && typeof a === 'object' && (a.joint === 'knee' || a.joint === 'shoulder' || (a.lesions && a.lesions.length) || a.ink)); }
+  function arthroNotes(list, pid) { return (list || []).filter(function (n) { return n.patientId === pid && hasArthro(n); }).sort(function (a, b) { var da = b.date || b.updatedAt || '', db = a.date || a.updatedAt || ''; return da < db ? -1 : da > db ? 1 : 0; }); }
   function sections(proc) { proc = procOf(proc); return arthroJoint(proc) ? [GENERAL, SPEC[proc], ARTHRO, isScope(proc) ? IMPLANTS_SCOPE : IMPLANTS, CLOSING] : [GENERAL, SPEC[proc], IMPLANTS, CLOSING]; }
   /** Procedure pre-selected for a new note from the patient record (rotator-cuff upper-limb patients → shoulder arthroscopy). */
   function defaultProc(p) { if (p && p.procedure === 'UL' && p.ulType === 'cuff') return 'SSCOPE'; return procOf(p && p.procedure); }
@@ -6216,7 +6532,7 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
     return out;
   }
   root.OrthoOpNote = { PROCS: PROCS, ARTHRO_PROCS: ARTHRO_PROCS, arthroJoint: arthroJoint, isScope: isScope, defaultProc: defaultProc, SECTIONS: { GENERAL: GENERAL, SPEC: SPEC, CLOSING: CLOSING, IMPLANTS: IMPLANTS, ARTHRO: ARTHRO }, IMPLANT_COLS: IMPLANT_COLS, IMPLANT_ROWS: IMPLANT_ROWS, ALIGN: ALIGN,
-    procOf: procOf, sections: sections, allFields: allFields, defaults: defaults, newNote: newNote, syncHead: syncHead, minutes: minutes, missing: missing, display: display, summary: summary, headline: headline, visible: visible, seedNotes: seedNotes };
+    procOf: procOf, sections: sections, allFields: allFields, defaults: defaults, newNote: newNote, syncHead: syncHead, minutes: minutes, missing: missing, display: display, summary: summary, headline: headline, visible: visible, hasArthro: hasArthro, arthroNotes: arthroNotes, seedNotes: seedNotes };
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
 <script id="ortho-opnote-ui">
@@ -6234,13 +6550,15 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
       finalise: '✓ Οριστικοποίηση', reopen: 'Επαναφορά σε πρόχειρο', del: 'Διαγραφή', delQ: 'Οριστική διαγραφή αυτού του πρακτικού;', saved: '✓ Αποθηκεύτηκε', saving: 'Αποθήκευση…', saveErr: '⚠ Δεν αποθηκεύτηκε – ελέγξτε τη σύνδεση. Νέα προσπάθεια αυτόματα.', retry: '↻ Δοκιμή ξανά', unsaved: 'Υπάρχουν μη αποθηκευμένες αλλαγές στο πρακτικό.', missing: 'Συμπληρώστε πρώτα:', addRow: '＋ Γραμμή', rmRow: 'Αφαίρεση γραμμής',
       dateDiff: 'Η ημερομηνία του πρακτικού ({0}) διαφέρει από την ημερομηνία επέμβασης του ασθενή ({1}), η οποία καθορίζει τα χρονικά σημεία των ερωτηματολογίων.', setDate: 'Ορισμός {0} ως ημερομηνία επέμβασης',
       alignDiff: 'Ο στόχος ευθυγράμμισης του πρακτικού διαφέρει από τον στόχο του ασθενή στη σύγκριση ακτινογραφιών.', setAlign: 'Χρήση ως στόχος ευθυγράμμισης ασθενή', procDiff: 'Το είδος του πρακτικού διαφέρει από την επέμβαση του φακέλου ({0}).',
-      by: 'από', patient: 'Ασθενής', side: 'Πλευρά', sign: 'Υπογραφή χειρουργού', generated: 'Εκτυπώθηκε', draftMark: 'ΠΡΟΧΕΙΡΟ', finalAt: 'Οριστικοποιήθηκε', age: 'Ηλικία', sex: 'Φύλο', demo: 'DEMO – συνθετικά δεδομένα' },
+      by: 'από', patient: 'Ασθενής', side: 'Πλευρά', sign: 'Υπογραφή χειρουργού', generated: 'Εκτυπώθηκε', draftMark: 'ΠΡΟΧΕΙΡΟ', finalAt: 'Οριστικοποιήθηκε', age: 'Ηλικία', sex: 'Φύλο', demo: 'DEMO – συνθετικά δεδομένα',
+      mapBtn: '🗺️ Χάρτης αρθροσκόπησης', mapPick: 'Πρακτικό', startT: 'Νέο πρακτικό αρθροσκόπησης', startLead: 'Επιλέξτε άρθρωση και πλευρά. Τα στοιχεία του ασθενή συμπληρώνονται αυτόματα.', knee: 'Γόνατο', shoulder: 'Ώμος', joint: 'Άρθρωση', startGo: 'Άνοιγμα χάρτη', cancel: 'Άκυρο', sideR: 'Δεξιά', sideL: 'Αριστερά', sideB: 'Αμφοτερόπλευρα' },
     en: { T: 'Operative note', lead: 'Doctors only – never shown to the patient. Changes are saved automatically.', none: 'No operative note for this patient yet.', newBtn: '＋ New operative note', forProc: 'for',
       date: 'Date', proc: 'Procedure', surgeon: 'Surgeon', status: 'Status', updated: 'Last change', draft: 'Draft', final: 'Final', view: 'View', edit: 'Edit', print: 'Print / PDF', close: 'Close',
       finalise: '✓ Finalise', reopen: 'Back to draft', del: 'Delete', delQ: 'Delete this operative note permanently?', saved: '✓ Saved', saving: 'Saving…', saveErr: '⚠ Not saved – check the connection. Retrying automatically.', retry: '↻ Retry', unsaved: 'There are unsaved changes in the operative note.', missing: 'Please complete first:', addRow: '＋ Row', rmRow: 'Remove row',
       dateDiff: 'The note date ({0}) differs from the patient\u2019s surgery date ({1}), which drives the questionnaire timepoints.', setDate: 'Set {0} as surgery date',
       alignDiff: 'The note\u2019s alignment target differs from the patient\u2019s target in the X-ray comparison.', setAlign: 'Use as the patient\u2019s alignment target', procDiff: 'The note type differs from the procedure on record ({0}).',
-      by: 'by', patient: 'Patient', side: 'Side', sign: 'Surgeon\u2019s signature', generated: 'Printed', draftMark: 'DRAFT', finalAt: 'Finalised', age: 'Age', sex: 'Sex', demo: 'DEMO – synthetic data' }
+      by: 'by', patient: 'Patient', side: 'Side', sign: 'Surgeon\u2019s signature', generated: 'Printed', draftMark: 'DRAFT', finalAt: 'Finalised', age: 'Age', sex: 'Sex', demo: 'DEMO – synthetic data',
+      mapBtn: '🗺️ Arthroscopy map', mapPick: 'Note', startT: 'New arthroscopy operative note', startLead: 'Choose the joint and side. The patient details are filled in automatically.', knee: 'Knee', shoulder: 'Shoulder', joint: 'Joint', startGo: 'Open map', cancel: 'Cancel', sideR: 'Right', sideL: 'Left', sideB: 'Bilateral' }
   };
   var t = function (k, lg) { var L = S[lg || lang()]; return L[k] != null ? L[k] : k; };
   var fmt = function (s) { var a = arguments; return s.replace(/\{(\d)\}/g, function (m, i) { return a[+i + 1]; }); };
@@ -6271,6 +6589,68 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
   window.addEventListener('pagehide', flush);
   window.addEventListener('beforeunload', function (e) { if (!dirty()) return; flush(); e.preventDefault(); e.returnValue = t('unsaved'); return t('unsaved'); });
   function latestSide(p) { var x = (api().store.xrays || []).filter(function (s) { return s.patientId === p.id && (s.side === 'R' || s.side === 'L'); }).sort(function (a, b) { return a.date < b.date ? 1 : -1; })[0]; return x ? x.side : ''; }
+  function arthroOf(p) { return N.arthroNotes(api().store.opnotes || [], p.id); }
+  function ptName(p) { return ((p.lastName || '') + ' ' + (p.firstName || '')).trim() || p.id; }
+  function defJoint(p) { return (p && p.procedure === 'UL' && p.ulType === 'cuff') ? 'shoulder' : 'knee'; }
+  function defSide(p) { return (p.side === 'R' || p.side === 'L' || p.side === 'B') ? p.side : (latestSide(p) || 'R'); }
+  function startHtml(p) {
+    var j0 = defJoint(p), s0 = defSide(p);
+    var sides = [['R', t('sideR')], ['L', t('sideL')], ['B', t('sideB')]];
+    return '<div class="armstart hidden" id="armStart" role="dialog" aria-modal="true" aria-labelledby="armStartT">' +
+      '<div class="armstartc"><h3 id="armStartT">' + esc(t('startT')) + '</h3><p class="muted small">' + esc(t('startLead')) + '</p>' +
+      '<p id="armStartPt"><b>' + esc(t('patient')) + ':</b> ' + esc(ptName(p)) + (p.id ? ' <span class="muted">(' + esc(p.id) + ')</span>' : '') + '</p>' +
+      '<div class="armstartj" role="group" aria-label="' + esc(t('joint')) + '">' +
+        '<button type="button" class="armj' + (j0 === 'knee' ? ' on' : '') + '" data-armj="knee" id="armStartKnee">' + esc(t('knee')) + '</button>' +
+        '<button type="button" class="armj' + (j0 === 'shoulder' ? ' on' : '') + '" data-armj="shoulder" id="armStartShoulder">' + esc(t('shoulder')) + '</button>' +
+      '</div>' +
+      '<label class="fld">' + esc(t('side')) + '<select id="armStartSide">' + sides.map(function (x) { return '<option value="' + x[0] + '"' + (s0 === x[0] ? ' selected' : '') + '>' + esc(x[1]) + '</option>'; }).join('') + '</select></label>' +
+      '<div class="armstarta"><button type="button" class="ghost" id="armStartX">' + esc(t('cancel')) + '</button><button type="button" class="primary" id="armStartGo">' + esc(t('startGo')) + '</button></div></div></div>';
+  }
+  function folderBtn(p) {
+    if (!p) return '';
+    var ns = arthroOf(p), lg = lang(), cur = (ui.pid === p.id && ui.id) || (ns[0] && ns[0].id);
+    var h = '<div class="armfold" id="armFold"><button type="button" class="primary armfoldbtn" id="armFolderBtn">🗺️ ' + esc(t('mapBtn').replace(/^🗺️\s*/, '')) + '</button>';
+    if (ns.length > 1) {
+      h += '<label class="fld armfoldpickl"><span class="muted small">' + esc(t('mapPick')) + '</span><select id="armFolderPick">';
+      ns.forEach(function (n) { h += '<option value="' + esc(n.id) + '"' + (n.id === cur ? ' selected' : '') + '>' + esc(dmy(n.date) + ' · ' + N.headline(n, lg)) + '</option>'; });
+      h += '</select></label>';
+    }
+    return h + '</div>' + startHtml(p);
+  }
+  function showStart(on) { var d = $('armStart'); if (d) d.classList.toggle('hidden', !on); }
+  function openMap(p, id) {
+    if (!p) return;
+    var ns = arthroOf(p);
+    if (!id && ns.length) id = ns[0].id;
+    if (!id) { showStart(true); return; }
+    ui = { pid: p.id, id: id, mode: 'edit' };
+    api().openPatient(p.id, 'armFs');
+    setTimeout(function () { var e = $('armFs') || $('armMap'); if (e && e.scrollIntoView) e.scrollIntoView({ block: 'start' }); }, 40);
+  }
+  function createArthro(p, joint, side) {
+    var A = api(), proc = joint === 'shoulder' ? 'SSCOPE' : 'KSCOPE';
+    var n = N.newNote(p, { procedure: proc, side: side || defSide(p), surgeon: (me() || {}).name || '', by: me() });
+    if (window.__hx && window.__hx.asaFinal(p) && !n.fields.asa) n.fields.asa = window.__hx.asaFinal(p);
+    A.store.opnotes = A.store.opnotes || []; A.store.opnotes.push(n); save(null, true);
+    A.audit('opnote-create', p.id + ' ' + n.procedure);
+    showStart(false); openMap(p, n.id);
+  }
+  function bindFolder(p) {
+    if (!p || !$('armFolderBtn')) return;
+    $('armFolderBtn').onclick = function () { var pick = $('armFolderPick'); openMap(p, pick && pick.value); };
+    if ($('armFolderPick')) $('armFolderPick').onchange = function () { openMap(p, this.value); };
+    var box = $('armStart'); if (!box) return;
+    var setJ = function (j) { box.querySelectorAll('[data-armj]').forEach(function (b) { b.classList.toggle('on', b.dataset.armj === j); }); };
+    box.querySelectorAll('[data-armj]').forEach(function (b) { b.onclick = function () { setJ(b.dataset.armj); }; });
+    if ($('armStartX')) $('armStartX').onclick = function () { showStart(false); };
+    box.onclick = function (e) { if (e.target === box) showStart(false); };
+    if (!bindFolder._esc) { bindFolder._esc = true; document.addEventListener('keydown', function (e) { if (e.key === 'Escape') showStart(false); }); }
+    if ($('armStartGo')) $('armStartGo').onclick = function () {
+      var on = box.querySelector('[data-armj].on'), j = on ? on.dataset.armj : defJoint(p);
+      var side = ($('armStartSide') && $('armStartSide').value) || defSide(p);
+      createArthro(p, j, side);
+    };
+  }
 
   // ---------- list + quick view + editor ----------
   function html(p) { return '<div class="opn" id="opn" data-pid="' + esc(p.id) + '">' + inner(p) + '</div>'; }
@@ -6402,7 +6782,7 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
     if (!window.__opNoPrint) setTimeout(function () { window.print(); }, 60);
   }
   window.addEventListener('afterprint', function () { if (!window.__opNoPrint) closeReport(); });
-  window.__opnote = { get saveState() { return sv.st; }, flush: flush, html: html, bind: bind, print: printNote, closeReport: closeReport, get ui() { return ui; }, open: function (id, mode) { var n = noteById(id); if (!n) return; ui = { pid: n.patientId, id: id, mode: mode || 'view' }; } };
+  window.__opnote = { get saveState() { return sv.st; }, flush: flush, html: html, bind: bind, print: printNote, closeReport: closeReport, get ui() { return ui; }, open: function (id, mode) { var n = noteById(id); if (!n) return; ui = { pid: n.patientId, id: id, mode: mode || 'view' }; }, folderBtn: folderBtn, bindFolder: bindFolder, openMap: openMap, createArthro: createArthro };
 })();
 </script>
 <!-- ===== 🩺 Medical history (doctor-only): Charlson CCI + age adjustment, BMI, suggested ASA (core pure, tested in Node) + UI ===== -->
@@ -8546,7 +8926,7 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
     bindPts(sp);
     if (sp) { bindCamera(sp); bindAssign(sp); if (window.__hx) window.__hx.bind(sp); if (window.__reg) window.__reg.bind(sp); }
     if (sp && window.__xcmp) window.__xcmp.bind(sp);
-    if (sp && window.__opnote) window.__opnote.bind(sp);
+    if (sp && window.__opnote) { window.__opnote.bind(sp); if (window.__opnote.bindFolder) window.__opnote.bindFolder(sp); }
     if (sp && window.__qlib) window.__qlib.bindAnswers(sp);
     var dp = $('dashProto'); dp.ontoggle = function () { dashProtoOpen = dp.open; }; bindProtocol(dp, renderDash);
     if (CLOUD) bindCloudPanels(u); else bindOwner();
@@ -8586,6 +8966,7 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
     var h = '<div class="card psfile" id="psFile" data-pid="' + esc(p.id) + '"><div class="psnav"><button class="ghost small psback" id="psBack">' + esc(t('psBack')) + '</button><button class="ghost small" id="psToDash">' + esc(t('psToDash')) + '</button></div>';
     h += '<h2>' + esc(t('ptView')) + ': ' + esc(ptLabel(p)) + (!CLOUD || p.demo ? ' <span class="pill demo">DEMO</span>' : '') + '</h2>' + (p.amka || ptName(p) ? '<div class="ptident" id="ptIdent">' + (p.amka ? esc(t('npAmka')) + ' <b id="ptAmkaFull">' + esc(p.amka) + '</b>' : '') + (p.side ? ' · ' + esc(t('npSide')) + ' ' + esc(t('side' + p.side)) : '') + (p.age ? ' · ' + esc(t('npAge')) + ' ' + esc(p.age) : '') + ' · <span class="muted">' + esc(t('npCode')) + ' ' + esc(p.id) + '</span></div>' : '') +
       '<div class="muted">' + esc(tx(PROC[p.procedure].name)) + ' · ' + esc(t('surgery')) + ' ' + esc(p.surgeryDate || '—') + ' · <b class="pspod">' + esc(r.po.txt) + '</b></div>' + consentLineHtml(p) + (window.__hx ? window.__hx.summaryHtml(p) : '');
+    h += (window.__opnote && window.__opnote.folderBtn ? window.__opnote.folderBtn(p) : '');
     h += '<nav class="pssubs" id="ptsSubs" role="tablist">' + PSUBS.map(function (s) { var on = s === psub; return '<button role="tab" data-psub="' + s + '" class="' + (on ? 'on' : '') + '" aria-selected="' + on + '">' + esc(t('psSub_' + s)) + '</button>'; }).join('') + '</nav>';
     var sec = function (s, inner) { return '<section class="psub' + (s === psub ? '' : ' hidden') + '" id="psub-' + s + '" data-psubp="' + s + '" role="tabpanel">' + inner + '</section>'; };
     var dl = function (k, v) { return v ? '<dt>' + esc(k) + '</dt><dd>' + v + '</dd>' : ''; };
@@ -9311,7 +9692,7 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
       mark: '✓ Ενημερώθηκε', marked: '✓ Ενημερώθηκε {0}', undo: 'Αναίρεση', markT: 'Σημειώστε ότι ενημερώσατε τον ασθενή (τηλέφωνο/μήνυμα)', by: 'από', more: 'Εμφάνιση όλων ({0})', optl: 'προαιρετικό',
       tlT: 'Χρονογραμμή ασθενή', tlLead: 'Όλα τα γεγονότα του ασθενή με χρονολογική σειρά. Πατήστε ένα γεγονός για λεπτομέρειες.', reg: 'Καταχώριση ασθενή', surg: 'Χειρουργείο', op: 'Πρακτικό χειρουργείου', opF: 'οριστικό', opD: 'πρόχειρο',
       xr: 'Ακτινογραφία', hto: 'Σχέδιο HTO', pre: 'προεγχειρητική', post: 'μετεγχειρητική', sR: 'Δεξιά', sL: 'Αριστερά', sB: 'Αμφοτερόπλευρα', prom: 'Ερωτηματολόγια', rom: 'Μέτρηση κίνησης (κάμερα)', flex: 'κάμψη', ext: 'έκταση', reps: 'επαναλήψεις',
-      sched: 'Χρονικό σημείο προγράμματος', window: 'παράθυρο', today: 'Σήμερα', dayN: 'ημ. {0}', open: 'Άνοιγμα', notMeas: 'χωρίς μετρήσεις', ansHint: 'Πατήστε ένα ερωτηματολόγιο για τις απαντήσεις',
+      sched: 'Χρονικό σημείο προγράμματος', window: 'παράθυρο', today: 'Σήμερα', dayN: 'ημ. {0}', open: 'Άνοιγμα', notMeas: 'χωρίς μετρήσεις', ansHint: 'Πατήστε ένα ερωτηματολόγιο για τις απαντήσεις', armThumb: 'Άνοιγμα χάρτη βλαβών',
       cols: ['Ασθενής', 'Κωδικός', 'ΑΜΚΑ', 'Επέμβαση', 'Ημ. χειρουργείου', 'Χρονικό σημείο', 'Ερωτηματολόγια που λείπουν', 'Παράθυρο από', 'Προθεσμία', 'Κατάσταση', 'Ημέρες καθυστέρησης', 'Ενημερώθηκε'] },
     en: { T: 'Questionnaires due', sub: 'Who owes a questionnaire', lead: 'Patients with a timepoint of the “📋 Follow-up schedule” that is not completed. Tap a row to open the patient.',
       f_overdue: 'Overdue', f_due: 'Window open', f_soon: 'Due soon (≤14 d)', f_all: 'All', hideC: 'Hide contacted', csv: 'Export CSV', none: 'Nobody owes a questionnaire in this category. 🎉',
@@ -9320,7 +9701,7 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
       mark: '✓ Contacted', marked: '✓ Contacted {0}', undo: 'Undo', markT: 'Mark that you contacted the patient (phone/message)', by: 'by', more: 'Show all ({0})', optl: 'optional',
       tlT: 'Patient timeline', tlLead: 'Everything about this patient in date order. Tap an event for details.', reg: 'Patient registered', surg: 'Surgery', op: 'Operative note', opF: 'final', opD: 'draft',
       xr: 'X-ray', hto: 'HTO plan', pre: 'pre-op', post: 'post-op', sR: 'Right', sL: 'Left', sB: 'Bilateral', prom: 'Questionnaires', rom: 'Range of motion (camera)', flex: 'flexion', ext: 'extension', reps: 'reps',
-      sched: 'Scheduled timepoint', window: 'window', today: 'Today', dayN: 'day {0}', open: 'Open', notMeas: 'no measurements', ansHint: 'Tap a questionnaire to see the answers',
+      sched: 'Scheduled timepoint', window: 'window', today: 'Today', dayN: 'day {0}', open: 'Open', notMeas: 'no measurements', ansHint: 'Tap a questionnaire to see the answers', armThumb: 'Open lesion map',
       cols: ['Patient', 'Code', 'AMKA', 'Procedure', 'Surgery date', 'Timepoint', 'Missing questionnaires', 'Window from', 'Due by', 'Status', 'Days overdue', 'Contacted'] }
   };
   var t = function (k) { var v = S[en() ? 'en' : 'el'][k]; return v == null ? k : v; };
@@ -9409,7 +9790,8 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
     if (e.kind === 'today') return '<li class="tl-today" data-tlk="today"><span class="tldot">' + ic + '</span><div class="tlbody"><b>' + esc(t('today')) + '</b> <span class="muted">' + esc(dmy(e.date)) + '</span></div></li>';
     if (e.kind === 'reg') { title = t('reg'); body = e.by ? esc(t('by') + ' ' + (e.by.name || e.by.email || '')) : ''; }
     if (e.kind === 'surgery') { title = t('surg') + ': ' + (X.PROC[e.procedure] ? tx(X.PROC[e.procedure].name) : e.procedure) + (e.side ? ' · ' + side(e.side) : ''); }
-    if (e.kind === 'opnote') { title = t('op') + ' (' + (e.status === 'final' ? t('opF') : t('opD')) + ')'; body = window.OrthoOpNote ? esc(window.OrthoOpNote.headline(e.note, en() ? 'en' : 'el')) : ''; }
+    if (e.kind === 'opnote') { title = t('op') + ' (' + (e.status === 'final' ? t('opF') : t('opD')) + ')'; body = window.OrthoOpNote ? esc(window.OrthoOpNote.headline(e.note, en() ? 'en' : 'el')) : '';
+      if (e.note && window.OrthoOpNote && window.OrthoOpNote.hasArthro(e.note) && window.OrthoArthroUI && window.OrthoArthroUI.thumbHtml) body += window.OrthoArthroUI.thumbHtml(e.note, { label: t('armThumb') }); }
     if (e.kind === 'xray') { var r = e.results || {}; title = t('xr') + ' ' + (e.phase === 'post' ? t('post') : t('pre')) + (e.side ? ' · ' + side(e.side) : '');
       var bits = []; if (typeof r.hka === 'number') bits.push('HKA ' + f1(r.hka) + '°' + (typeof r.mhka === 'number' && window.OrthoXray ? ' (' + tx(window.OrthoXray.vv(r.mhka)) + ')' : '')); if (r.cpak && r.cpak.roman) bits.push('CPAK ' + r.cpak.roman);
       body = bits.length ? '<b class="tlxr">' + esc(bits.join(' · ')) + '</b>' : '<span class="muted">' + esc(t('notMeas')) + '</span>'; }
@@ -9439,6 +9821,7 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
     box.ontoggle = function () { tlOpen = box.open; };
     var Q = function () { return window.__qlib && window.__qlib.state; };
     box.querySelectorAll('[data-tlsub]').forEach(function (b) { b.onclick = function () { if (Q()) Q().open[b.dataset.tlsub] = true; A.openPatient(p.id, 'sub-' + b.dataset.tlsub); }; });
+    box.querySelectorAll('[data-armopen]').forEach(function (b) { b.onclick = function (ev) { ev.preventDefault(); ev.stopPropagation(); if (window.__opnote && window.__opnote.openMap) window.__opnote.openMap(p, b.dataset.armopen); }; });
     box.querySelectorAll('[data-tlgo]').forEach(function (b) {
       b.onclick = function () {
         var e = lastEv[+b.dataset.tlgo]; if (!e) return;
