@@ -368,6 +368,16 @@ body.ptonly #tabPtsBtn,body.ptonly #tab-pts{display:none!important}
 }
 .tabs button[data-tab=set]::before{content:'⚙️ '}
 body.ptonly #tabSetBtn,body.ptonly #tab-set{display:none!important}
+
+/* owner: block / restore a doctor account */
+.pill.blocked{background:#fde2e2;color:#9b1c1c}
+#cTeam tr.blkrow td{background:#fbf4f4}
+button.small.danger{color:#b42318;border-color:#e3a9a3;background:#fff}
+.blkdlg{position:fixed;inset:0;z-index:300;background:rgba(10,30,38,.55);display:flex;align-items:center;justify-content:center;padding:16px}
+.blkbox{background:#fff;border-radius:14px;max-width:440px;width:100%;padding:18px 20px;box-shadow:0 12px 40px rgba(0,0,0,.3)}
+.blkbox h3{margin:0 0 8px}.blkbox p{margin:8px 0}
+.blkbtns{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:14px}
+button.blkgo{background:#c0392b;border-color:#c0392b;color:#fff}
 /* ---- X-rays tab ---- */
 .xgrid{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(300px,1fr);gap:12px;max-width:1200px;margin:0 auto}
 @media (max-width:900px){.xgrid{grid-template-columns:1fr}}
@@ -2560,13 +2570,14 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
   };
   /* PROTOCOLS: core = auto-assigned; optional = selectable per patient; tps = protocol timepoints (req false = optional timepoint);
      at = per-instrument timepoint restriction inside this protocol. */
+  var FJS_POST = ['6w', '3m', '6m', '1y', '2y']; // FJS-12 (Forgotten Joint Score) asks about the artificial joint → post-operative only, never pre-op
   var PROTOCOLS = {
     TKA: { core: ['OKS', 'EQ5D5L', 'VAS', 'ISAR'], optional: ['KOOS', 'KOOSJR', 'FJS12', 'WOMAC', 'KSS2011', 'ANCHOR'],
       tps: [{ id: 'pre', req: true }, { id: '3m', req: false }, { id: '6m', req: true }, { id: '1y', req: true }, { id: '2y', req: false }],
-      at: {}, refs: ['ISAR', 'EFORT', 'LROI', 'NJR', 'ICHOM'] },
+      at: { FJS12: FJS_POST }, refs: ['ISAR', 'EFORT', 'LROI', 'NJR', 'ICHOM'] },
     THA: { core: ['OHS', 'EQ5D5L', 'VAS', 'ISAR'], optional: ['HOOS', 'HOOSJR', 'FJS12', 'WOMAC', 'HHS', 'ANCHOR', 'IHOT12'],
       tps: [{ id: 'pre', req: true }, { id: '3m', req: true }, { id: '6m', req: false }, { id: '1y', req: true }, { id: '2y', req: false }],
-      at: {}, refs: ['ISAR', 'EFORT', 'LROI', 'NJR', 'ICHOM'] },
+      at: { FJS12: FJS_POST }, refs: ['ISAR', 'EFORT', 'LROI', 'NJR', 'ICHOM'] },
     ACL: { core: ['IKDC', 'MARX', 'EQ5D5L', 'PASS', 'ACLRSI'], optional: ['KOOS', 'LYSHOLM', 'TEGNER', 'VAS'],
       tps: [{ id: 'pre', req: true }, { id: '3m', req: false }, { id: '6m', req: true }, { id: '1y', req: true }, { id: '2y', req: true }],
       at: { ACLRSI: ['6m', '1y', '2y'] }, refs: ['PANTHER', 'PANTHER_RTS'] },
@@ -4486,6 +4497,7 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
   function errCode(j, status) {
     var m = j && (j.message || j.msg || j.error_description || j.error) || '';
     var k = /ORTHO_[A-Z_]+/.exec(m); if (k) return k[0];
+    if (/user[ _]is[ _]banned|user_banned/i.test(m + ' ' + (j && j.error_code || ''))) return 'BLOCKED'; // account blocked by the owner (auth-level ban)
     if (/not authorized/i.test(m)) return 'MAIL_NOT_AUTHORIZED';
     if (/sending confirmation|send.*email|smtp/i.test(m)) return 'MAIL_SEND';
     if (/already (been )?registered|already exists/i.test(m)) return 'EXISTS';
@@ -4519,7 +4531,7 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
   function refresh() {
     if (!session || !session.refresh_token) return Promise.reject(CloudError('NO_SESSION'));
     if (!refreshing) refreshing = raw('POST', '/auth/v1/token?grant_type=refresh_token', { refresh_token: session.refresh_token })
-      .then(takeSession, function (e) { if (e.status >= 400 && e.status < 500) saveSession(null); throw e; })
+      .then(takeSession, function (e) { if (e.status >= 400 && e.status < 500) saveSession(null); if (e.code === 'BLOCKED') notifyBlocked(); throw e; })
       .then(function (s) { refreshing = null; return s; }, function (e) { refreshing = null; throw e; });
     return refreshing;
   }
@@ -4543,9 +4555,24 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
   function loadMe() {
     if (!session || !session.user) return Promise.reject(CloudError('NO_SESSION'));
     return req('GET', '/rest/v1/doctors?select=id,email,full_name,is_owner&id=eq.' + enc(session.user.id)).then(function (rows) {
-      if (!rows || !rows.length) { return signOut().then(function () { throw CloudError('NOT_DOCTOR'); }); }
+      if (!rows || !rows.length) { // no readable doctor row: blocked by the owner (RLS hides it) or not a doctor at all
+        return doctorStatus().then(function (st) { return signOut().then(function () { throw CloudError(st === 'blocked' ? 'BLOCKED' : 'NOT_DOCTOR'); }); });
+      }
       var d = rows[0]; me = { id: d.id, email: d.email, name: d.full_name || d.email, role: d.is_owner ? 'owner' : 'doctor' }; return me;
     });
+  }
+  // ----- blocked accounts (owner tool; needs sql/doctor_block.sql in the database, harmless without it) -----
+  var blockListeners = [], blockSupported = null; // blockSupported: null = unknown, true/false after the first doctors list
+  function notifyBlocked() { blockListeners.forEach(function (f) { try { f(); } catch (e) {} }); }
+  /** 'active' | 'blocked' | 'none' (not a doctor / RPC not installed) – asked only when the doctors row is not readable. */
+  function doctorStatus() { return rpc('doctor_status').then(function (v) { return v === 'blocked' || v === 'active' ? v : 'none'; }, function () { return 'none'; }); }
+  /** Is the signed-in doctor still allowed in? 'active' | 'blocked' | 'unknown' (offline / no session: never signs anyone out). */
+  function checkActive() {
+    if (!session || !session.user) return Promise.resolve('unknown');
+    return req('GET', '/rest/v1/doctors?select=id&id=eq.' + enc(session.user.id)).then(function (rows) {
+      if (rows && rows.length) return 'active';
+      return doctorStatus().then(function (st) { return st === 'blocked' ? 'blocked' : st === 'active' ? 'active' : 'unknown'; });
+    }, function (e) { return e && e.code === 'BLOCKED' ? 'blocked' : 'unknown'; }).then(function (st) { if (st === 'blocked') notifyBlocked(); return st; });
   }
   function signIn(email, password) {
     return raw('POST', '/auth/v1/token?grant_type=password', { email: String(email).trim().toLowerCase(), password: password }).then(takeSession).then(loadMe);
@@ -4718,7 +4745,14 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
     return req('POST', '/rest/v1/invites?select=id,token,email,expires_at', b, { Prefer: 'return=representation' }).then(function (r) { return r[0]; });
   }
   function revokeInvite(id) { return req('PATCH', '/rest/v1/invites?id=eq.' + enc(id) + '&used_by=is.null', { revoked_at: new Date().toISOString() }, { Prefer: 'return=minimal' }); }
-  function listDoctors() { return req('GET', '/rest/v1/doctors?select=id,email,full_name,is_owner,created_at&order=created_at'); }
+  /** Team list for the owner. With sql/doctor_block.sql applied each row has disabled / disabled_at; without it the old columns are read and blockSupported stays false. */
+  function listDoctors() {
+    return req('GET', '/rest/v1/doctors?select=id,email,full_name,is_owner,created_at,disabled,disabled_at&order=created_at').then(function (rows) { blockSupported = true; return rows; }, function (e) {
+      if (e && e.status === 400) return req('GET', '/rest/v1/doctors?select=id,email,full_name,is_owner,created_at&order=created_at').then(function (rows) { blockSupported = false; return rows; });
+      throw e;
+    });
+  }
+  function setDoctorDisabled(id, disabled) { return rpc('set_doctor_disabled', { p_doctor_id: id, p_disabled: !!disabled }); }
   function listAudit(n) { return req('GET', '/rest/v1/audit_log?select=at,email,action,detail&order=at.desc&limit=' + (n || 50)); }
   function audit(action, detail) { if (!me) return Promise.resolve(); return req('POST', '/rest/v1/audit_log', { email: me.email, action: String(action).slice(0, 60), detail: String(detail || '').slice(0, 500) }, { Prefer: 'return=minimal' }).catch(function () {}); }
 
@@ -4835,7 +4869,7 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
   }
   root.OrthoCloud = { CFG: CFG, signIn: signIn, signUp: signUp, signOut: signOut, restore: restore, get user() { return me; }, get session() { return session; },
     loadAll: loadAll, sync: sync, idle: idle, reset: reset, onState: function (f) { listeners.push(f); }, get state() { return state; },
-    listInvites: listInvites, createInvite: createInvite, revokeInvite: revokeInvite, listDoctors: listDoctors, listAudit: listAudit, audit: audit,
+    listInvites: listInvites, createInvite: createInvite, revokeInvite: revokeInvite, listDoctors: listDoctors, setDoctorDisabled: setDoctorDisabled, checkActive: checkActive, onBlocked: function (f) { blockListeners.push(f); }, get blockSupported() { return blockSupported; }, listAudit: listAudit, audit: audit,
     filmPath: filmPath, uploadFilm: uploadFilm, downloadFilm: downloadFilm, deleteFilms: deleteFilms,
     chatList: chatList, chatPost: chatPost, chatEdit: chatEdit, chatDelete: chatDelete, chatUpload: chatUpload, chatFile: chatFile, chatRemoveFiles: chatRemoveFiles, doctorsList: doctorsList, setMyName: setMyName, realtime: realtime, channel: channel, uuid: uuid,
     portal: portal, acceptConsent: acceptConsent, submit: submit, submitRom: submitRom, inviteStatus: inviteStatus,
@@ -7692,6 +7726,7 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
     return /^https?:$/.test(location.protocol) ? 'cloud' : 'demo';
   })();
   var CLOUD = MODE === 'cloud', cloudUser = null, cloudBusy = false;
+  var blockedNotice = false; // the owner blocked this doctor account: the sign-in screen shows «Αδυναμία σύνδεσης. Επικοινωνήστε με τον διαχειριστή.» (neutral wording)
   function setMode(m) { try { localStorage.setItem(MKEY, m); } catch (e) {} var u = location.href.split('#')[0].split('?')[0]; location.replace(u); }
   var CONSENT_VER = 1; // patient consent text version (see ptConsent); bump when the approved text changes → every patient is asked again
   function emptyStore() { return { version: 4, cloud: true, patients: [], submissions: [], rom: [], xrays: [], opnotes: [] }; }
@@ -8595,7 +8630,9 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
     if (CLOUD) return cloudUser;
     var s = auth.session; if (!s) return null;
     if (s.email === auth.owner.email) return auth.owner;
-    return auth.doctors.filter(function (d) { return d.email === s.email; })[0] || null;
+    var du = auth.doctors.filter(function (d) { return d.email === s.email; })[0] || null;
+    if (du && du.disabled) { auth.session = null; saveAuth(); blockedNotice = true; return null; } // blocked by the owner: signed out on the next check
+    return du;
   }
   function validInvite(token, email) {
     var inv = auth.invites.filter(function (i) { return i.token === token; })[0];
@@ -8607,13 +8644,13 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
   function gateBack() {
     var en = lang() === 'en', g = $('dashGate'); if (!g || $('gBackPt')) return;
     g.insertAdjacentHTML('afterbegin', '<div class="gback"><button class="ptlink" id="gBackPt">← ' + esc(en ? 'Back to the patient questionnaires' : 'Πίσω στα ερωτηματολόγια ασθενή') + '</button></div>');
-    $('gBackPt').onclick = function () { docGate = false; libAfterLogin = false; clearInviteUrl(); showTab('proms'); window.scrollTo(0, 0); };
+    $('gBackPt').onclick = function () { docGate = false; blockedNotice = false; libAfterLogin = false; clearInviteUrl(); showTab('proms'); window.scrollTo(0, 0); };
   }
   function renderGate() {
     if (CLOUD) return renderCloudGate();
     var tok = urlInvite || '';
     $('dashGate').innerHTML = '<div class="card"><h2>🔒 ' + esc(t('gateT')) + ' <span class="pill demo">DEMO</span></h2><div class="simnote">⚠️ ' + esc(t('simNote')) + '</div>' +
-      (tok ? '<p class="ok">' + esc(t('inviteDetected')) + '</p>' : '') +
+      (tok ? '<p class="ok">' + esc(t('inviteDetected')) + '</p>' : '') + blockedNoteHtml() +
       '<div class="grid2" style="margin-top:10px"><div><h3>' + esc(t('signin')) + '</h3><label class="fld">' + esc(t('email')) + '<input id="gEmail" type="email" autocomplete="off"></label><label class="fld">' + esc(t('pw')) + '<input id="gPw" type="password" autocomplete="off"></label>' +
       '<div class="row" style="margin-top:8px"><button class="primary" id="gIn">' + esc(t('doSignin')) + '</button></div><div id="gInMsg" class="err"></div><p class="muted">' + esc(t('ownerHint')) + '</p></div>' +
       '<div><h3>' + esc(t('signup')) + '</h3><label class="fld">' + esc(t('name')) + '<input id="uName" autocomplete="off"></label><label class="fld">' + esc(t('email')) + '<input id="uEmail" type="email" autocomplete="off"></label><label class="fld">' + esc(t('pw')) + '<input id="uPw" type="password" autocomplete="off"></label>' +
@@ -8622,7 +8659,8 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
       var e = $('gEmail').value.trim().toLowerCase(), pw = hash($('gPw').value);
       var u = e === auth.owner.email ? auth.owner : auth.doctors.filter(function (d) { return d.email === e; })[0];
       if (!u || u.pw !== pw) { $('gInMsg').textContent = t('badLogin'); return; }
-      auth.session = { email: u.email, at: new Date().toISOString() }; audit('sign-in'); renderDash();
+      if (u.disabled) { blockedNotice = true; $('gInMsg').textContent = t('blkMsg'); return; }
+      blockedNotice = false; auth.session = { email: u.email, at: new Date().toISOString() }; audit('sign-in'); renderDash();
     };
     $('gUp').onclick = function () {
       var nm = $('uName').value.trim(), e = $('uEmail').value.trim().toLowerCase(), pw = $('uPw').value, tk = $('uTok').value.trim();
@@ -8637,6 +8675,45 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
   }
   function inviteLink(tok) { return location.href.split('#')[0].split('?')[0] + '?invite=' + tok; }
   function newToken() { var a = new Uint8Array(12); (window.crypto || {}).getRandomValues ? crypto.getRandomValues(a) : a.forEach(function (_, i) { a[i] = Math.random() * 256; }); return Array.prototype.map.call(a, function (b) { return ('0' + b.toString(16)).slice(-2); }).join(''); }
+  // ---------- blocking a doctor account (owner only; same markup + dialog in demo and database mode) ----------
+  function blockedNoteHtml() { return blockedNotice ? '<p class="err" id="cBlocked" role="alert">' + esc(t('blkMsg')) + '</p>' : ''; }
+  /** rows: { key, name, email, owner, disabled, at }; opts: { supported (false → buttons hidden + note), self (key of the signed-in owner) } */
+  function teamHtml(rows, opts) {
+    var h = '<div class="tblwrap"><table class="tbl" id="cTeam"><tr><th>' + esc(t('blkColName')) + '</th><th>Email</th><th>' + esc(t('blkColRole')) + '</th><th>' + esc(t('status')) + '</th><th></th></tr>' + rows.map(function (d) {
+      var off = !!d.disabled, can = opts.supported && !d.owner && d.key !== opts.self;
+      return '<tr data-doc="' + esc(d.key) + '"' + (off ? ' class="blkrow"' : '') + '><td><b>' + esc(d.name || d.email) + '</b></td><td>' + esc(d.email) + '</td><td>' + (d.owner ? '<span class="pill">' + esc(t('owner')) + '</span>' : esc(t('doctor'))) + '</td>' +
+        '<td data-st="' + (off ? 'blocked' : 'active') + '">' + (off ? '<span class="pill blocked">🚫 ' + esc(t('blkStBlocked')) + '</span>' + (d.at ? '<br><span class="muted">' + esc(fmtDT(d.at)) + '</span>' : '') : '<span class="pill yes">🟢 ' + esc(t('blkStActive')) + '</span>') + '</td>' +
+        '<td>' + (can ? (off ? '<button class="small" data-blk="' + esc(d.key) + '" data-to="0">✅ ' + esc(t('blkRestore')) + '</button>' : '<button class="small danger" data-blk="' + esc(d.key) + '" data-to="1">🚫 ' + esc(t('blkBlock')) + '</button>') : '') + '</td></tr>';
+    }).join('') + '</table></div>';
+    if (!opts.supported) h += '<p class="muted" id="blkUnsup">ℹ️ ' + esc(t('blkUnsup')) + '</p>';
+    return h;
+  }
+  /** Confirmation dialog (in-page, not window.confirm). Resolves true / false. */
+  function blkConfirm(name, email, toDisabled) {
+    return new Promise(function (res) {
+      var old = $('blkDlg'); if (old) old.remove();
+      var d = document.createElement('div'); d.id = 'blkDlg'; d.className = 'blkdlg'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-labelledby', 'blkDlgT');
+      d.innerHTML = '<div class="blkbox"><h3 id="blkDlgT">' + (toDisabled ? '🚫 ' + esc(t('blkT')) : '✅ ' + esc(t('rstT'))) + '</h3><p><b>' + esc(name || email) + '</b><br><span class="muted">' + esc(email) + '</span></p>' +
+        '<p>' + esc(t(toDisabled ? 'blkBody' : 'rstBody')) + '</p><div class="blkbtns"><button id="blkNo">' + esc(t('blkCancel')) + '</button><button class="' + (toDisabled ? 'blkgo' : 'primary') + '" id="blkYes">' + (toDisabled ? '🚫 ' + esc(t('blkBlock')) : '✅ ' + esc(t('blkRestore'))) + '</button></div></div>';
+      var done = function (v) { document.removeEventListener('keydown', key, true); d.remove(); res(v); };
+      var key = function (e) { if (e.key === 'Escape') { e.stopPropagation(); done(false); } };
+      document.addEventListener('keydown', key, true);
+      d.addEventListener('click', function (e) { if (e.target === d) done(false); });
+      document.body.appendChild(d); $('blkNo').onclick = function () { done(false); }; $('blkYes').onclick = function () { done(true); }; $('blkNo').focus();
+    });
+  }
+  /** Wire the block / restore buttons of #cTeam; apply(key, disabled) → Promise (does the change and re-renders). */
+  function bindTeam(apply) {
+    document.querySelectorAll('#cTeam [data-blk]').forEach(function (b) {
+      b.onclick = function () {
+        var tr = b.closest('tr'), to = b.dataset.to === '1', name = tr.children[0].textContent, email = tr.children[1].textContent;
+        blkConfirm(name, email, to).then(function (yes) {
+          if (!yes) return; b.disabled = true;
+          return apply(b.dataset.blk, to).catch(function (e) { b.disabled = false; alert(cErr(e)); });
+        });
+      };
+    });
+  }
   function ownerPanel() {
     var h = '<div class="card"><h3>✉️ ' + esc(t('invT')) + ' <span class="pill demo">DEMO</span></h3><div class="row"><label class="fld" style="flex:1 1 260px">' + esc(t('invEmail')) + '<input id="iEmail" type="email" autocomplete="off"></label><button class="primary" id="iGen" style="align-self:flex-end">' + esc(t('gen')) + '</button></div>' +
       '<div id="iOut"></div><p class="muted">' + esc(t('sameBrowser')) + '</p>';
@@ -8644,6 +8721,7 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
       var st = i.revoked ? '⛔ ' + t('revoked') + (i.revokedAt ? ' · ' + fmtDT(i.revokedAt) : '') : i.usedBy ? '✓ ' + t('used') + ' ' + i.usedBy + ' · ' + fmtDT(i.usedAt) : '🟢 ' + t('unused');
       return '<tr><td><code>' + esc(i.token) + '</code></td><td>' + esc(i.email || '–') + '</td><td>' + esc(fmtDT(i.created)) + '</td><td>' + esc(st) + '</td><td>' + (!i.revoked && !i.usedBy ? '<button data-rev="' + esc(i.token) + '">' + esc(t('revoke')) + '</button> <button data-cp="' + esc(i.token) + '">' + esc(t('copy')) + '</button>' : '') + '</td></tr>';
     }).join('') + '</table></div>';
+    h += '<h3 style="margin-top:12px">👥 ' + esc(t('cTeam')) + '</h3>' + teamHtml([{ key: auth.owner.email, name: auth.owner.name, email: auth.owner.email, owner: true }].concat(auth.doctors.map(function (d) { return { key: d.email, name: d.name, email: d.email, owner: false, disabled: !!d.disabled, at: d.disabledAt }; })), { supported: true, self: auth.owner.email });
     h += '<h3 style="margin-top:12px">🧾 ' + esc(t('logT')) + '</h3><p class="muted">' + esc(t('logNote')) + '</p><div class="tblwrap" style="max-height:220px"><table class="tbl" id="logTable"><tr><th>' + esc(t('date')) + '</th><th>' + esc(t('email')) + '</th><th>' + esc(t('action')) + '</th><th></th></tr>' + auth.log.slice(-50).reverse().map(function (l) { return '<tr><td>' + esc(fmtDT(l.at)) + '</td><td>' + esc(l.email || '–') + '</td><td>' + esc(l.action) + '</td><td>' + esc(l.detail) + '</td></tr>'; }).join('') + '</table></div>';
     return h + '</div>';
   }
@@ -8655,6 +8733,11 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
       $('iOut').innerHTML = '<div class="linkbox" id="iLink">' + esc(inviteLink(tok)) + '</div><div class="row" style="margin-top:6px"><button id="iCopy">' + esc(t('copy')) + '</button></div>';
       $('iCopy').onclick = function () { copyText(inviteLink(tok), this); };
     };
+    bindTeam(function (key, disabled) {
+      var d = auth.doctors.filter(function (x) { return x.email === key; })[0]; if (!d) return Promise.resolve();
+      d.disabled = disabled; if (disabled) d.disabledAt = new Date().toISOString(); else delete d.disabledAt;
+      audit(disabled ? 'doctor-block' : 'doctor-unblock', d.email); renderDash(); return Promise.resolve();
+    });
     document.querySelectorAll('[data-rev]').forEach(function (b) { b.onclick = function () { auth.invites.forEach(function (i) { if (i.token === b.dataset.rev && !i.usedBy) { i.revoked = true; i.revokedAt = new Date().toISOString(); } }); audit('invite-revoke', b.dataset.rev); renderDash(); }; });
     document.querySelectorAll('[data-cp]').forEach(function (b) { b.onclick = function () { copyText(inviteLink(b.dataset.cp), b); }; });
   }
@@ -9009,9 +9092,10 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
     if (!inProt) h += '<p class="qmsg offtp" id="offTp">' + esc(t('offTp')) + '</p>';
     var row = function (id, core) {
       var on = core || (p.optional || []).indexOf(id) >= 0, ap = P.appliesAt(id, tp, p.procedure), d = doneAt(p.id, id, tp), dr = drafts[p.id + '|' + tp + '|' + id];
+      if (!ap && !d) return ''; // not used at the selected timepoint (e.g. FJS-12 pre-op): hidden, unless already submitted then
       return '<tr data-assign="' + id + '"><td><b>' + esc(I[id].short) + '</b><br><span class="muted">' + esc(tx(I[id].name)) + '</span></td><td>' + esc(tx(PT_TITLE[id] || '')) + '</td><td>' +
         (core ? '✓ <span class="muted">' + esc(t('coreAuto')) + '</span>' : '<label class="optsel"><input type="checkbox" data-optsel="' + id + '"' + (on ? ' checked' : '') + '> ' + esc(t('track')) + '</label>') + '</td><td>' +
-        (!ap ? '– <span class="muted">' + esc(t('naTp')) + '</span>' : d ? '<span class="ok">✓</span> ' + esc(d.date) + ' · ' + esc(fmtScore(id, d)) : dr ? '<span class="warn">' + esc(t('draftPt')) + '</span>' : '') + '</td><td>' +
+        (d ? '<span class="ok">✓</span> ' + esc(d.date) + ' · ' + esc(fmtScore(id, d)) + (!ap ? ' <span class="muted">(' + esc(t('naTp')) + ')</span>' : '') : dr ? '<span class="warn">' + esc(t('draftPt')) + '</span>' : '') + '</td><td>' +
         (ap ? '<button class="small" data-dfill="' + id + '">🩺 ' + esc(t('clinFill')) + '</button>' : '') + '</td></tr>';
     };
     h += '<div class="tblwrap"><table class="tbl" id="assignTable"><tr><th>' + esc(t('inst')) + '</th><th>' + esc(t('ptTitleCol')) + '</th><th>' + esc(t('assignCol')) + '</th><th>' + esc(t('atTp')) + ' (' + esc(tpName(tp)) + ')</th><th></th></tr>' +
@@ -9088,6 +9172,25 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
       cImpDone: 'Imported: {0} patients, {1} questionnaires, {2} movement measurements, {3} X-ray studies ({4} images), {5} operative notes.', cImpRun: 'Importing…' }
   };
   Object.keys(S5).forEach(function (lg) { Object.keys(S5[lg]).forEach(function (k) { S[lg][k] = S5[lg][k]; }); });
+  // ---- owner: block / restore a doctor account ----
+  Object.assign(S.el, {
+    blkColName: 'Ιατρός', blkColRole: 'Ρόλος', blkStActive: 'Ενεργός', blkStBlocked: 'Αποκλεισμένος', blkBlock: 'Αποκλεισμός', blkRestore: 'Επαναφορά', blkCancel: 'Ακύρωση',
+    blkT: 'Αποκλεισμός ιατρού', blkBody: 'Ο λογαριασμός θα αποσυνδεθεί αμέσως και δεν θα μπορεί να συνδεθεί ούτε να βλέπει δεδομένα μέχρι να τον επαναφέρετε. Τίποτα δεν διαγράφεται: οι καταχωρήσεις του ιατρού μένουν στην ομάδα.',
+    rstT: 'Επαναφορά ιατρού', rstBody: 'Ο λογαριασμός θα μπορεί ξανά να συνδεθεί και να έχει πλήρη πρόσβαση στα δεδομένα της ομάδας.',
+    blkMsg: 'Αδυναμία σύνδεσης. Επικοινωνήστε με τον διαχειριστή.',
+    blkUnsup: 'Ο αποκλεισμός λογαριασμών θα είναι διαθέσιμος μόλις ενημερωθεί η βάση δεδομένων (δεν χρειάζεται καμία ενέργεια από εσάς εδώ).',
+    cErr_BLOCKED: 'Αδυναμία σύνδεσης. Επικοινωνήστε με τον διαχειριστή.', cErr_ORTHO_NOT_OWNER: 'Μόνο ο ιδιοκτήτης μπορεί να αποκλείει ή να επαναφέρει ιατρούς.',
+    cErr_ORTHO_CANNOT_BLOCK_SELF: 'Δεν μπορείτε να αποκλείσετε τον ίδιο σας τον λογαριασμό.', cErr_ORTHO_CANNOT_BLOCK_OWNER: 'Ο λογαριασμός ιδιοκτήτη δεν μπορεί να αποκλειστεί.', cErr_ORTHO_UNKNOWN_DOCTOR: 'Ο ιατρός δεν βρέθηκε.'
+  });
+  Object.assign(S.en, {
+    blkColName: 'Doctor', blkColRole: 'Role', blkStActive: 'Active', blkStBlocked: 'Blocked', blkBlock: 'Block', blkRestore: 'Restore', blkCancel: 'Cancel',
+    blkT: 'Block doctor', blkBody: 'The account is signed out immediately and cannot sign in or see any data until you restore it. Nothing is deleted: the doctor’s entries stay in the team record.',
+    rstT: 'Restore doctor', rstBody: 'The account can sign in again and has full access to the team’s data.',
+    blkMsg: 'Unable to sign in. Contact the administrator.',
+    blkUnsup: 'Blocking accounts becomes available as soon as the database is updated (nothing to do here).',
+    cErr_BLOCKED: 'Unable to sign in. Contact the administrator.', cErr_ORTHO_NOT_OWNER: 'Only the owner can block or restore doctors.',
+    cErr_ORTHO_CANNOT_BLOCK_SELF: 'You cannot block your own account.', cErr_ORTHO_CANNOT_BLOCK_OWNER: 'An owner account cannot be blocked.', cErr_ORTHO_UNKNOWN_DOCTOR: 'Doctor not found.'
+  });
   var CODE_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{1,39}$/;
   function cErr(e) { var k = 'cErr_' + (e && e.code === 'MAIL_SEND' ? 'MAIL_NOT_AUTHORIZED' : e && e.code); return S[lang()][k] != null ? t(k) : t('cErr') + ': ' + (e && (e.message || e.code) || '?'); }
   function syncLabel() { var s = CL ? CL.state.status : 'idle'; return s === 'saving' ? t('cSaving') : s === 'error' ? t('cSyncErr') : t('cSaved'); }
@@ -9111,7 +9214,7 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
     if (window.__study) window.__study.sync(u);
   }
   function afterLogin(u) {
-    cloudUser = u; cloudBusy = true; renderDash();
+    cloudUser = u; cloudBusy = true; blockedNotice = false; renderDash(); guardStart();
     return CL.loadAll().then(function (st) {
       store = st; cloudBusy = false; dsel = { proc: '', inst: '', pid: '', tp: '' }; closeRun(); prun = null; if (ctx.pid && !patientById(ctx.pid)) { ctx.pid = ''; ctx.tp = ''; }
       clearInviteUrl(); refresh(); return u;
@@ -9121,9 +9224,28 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
     var done = function () { cloudUser = null; CL.reset(); store = emptyStore(); ctx.pid = ''; ctx.tp = ''; prun = null; savePst(); closeRun(); dsel = { proc: '', inst: '', pid: '', tp: '' }; setMeasCtx(null); refresh(); };
     return CL.idle().then(function () { return CL.signOut(); }).then(done, done);
   }
+  // ----- the owner blocked this account: sign out at once (no waiting for pending saves – the database refuses them anyway) and explain -----
+  var GUARD_MS = 60000, guardT = null, guardLast = 0;
+  function cloudBlocked() {
+    if (!CLOUD || !cloudUser) return;
+    CL.signOut(); cloudUser = null; CL.reset(); store = emptyStore(); ctx.pid = ''; ctx.tp = ''; prun = null; savePst(); closeRun(); dsel = { proc: '', inst: '', pid: '', tp: '' }; setMeasCtx(null);
+    refresh(); // signing out resets the doctor gate …
+    blockedNotice = true; docGate = true; showTab('dash'); // … so open it again, with the notice
+  }
+  /** Is this doctor still allowed in? Asked every minute, when the tab comes back to the front, and after a refused save. A failed check (offline) never signs anyone out. */
+  function guardCheck(force) {
+    if (!CLOUD || !cloudUser || cloudBusy || !CL.checkActive) return Promise.resolve('skip');
+    var n = Date.now(); if (!force && n - guardLast < 15000) return Promise.resolve('skip'); guardLast = n;
+    return CL.checkActive();
+  }
+  function guardStart() {
+    if (guardT) return; guardT = setInterval(function () { guardCheck(true); }, GUARD_MS);
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) guardCheck(); });
+    window.addEventListener('focus', function () { guardCheck(); });
+  }
   function renderCloudGate() {
     var tok = urlInvite || '';
-    $('dashGate').innerHTML = '<div class="card" id="cGate"><h2>🔒 ' + esc(t('cGateT')) + '</h2><p class="muted">' + esc(t('cGateLead')) + '</p>' +
+    $('dashGate').innerHTML = '<div class="card" id="cGate"><h2>🔒 ' + esc(t('cGateT')) + '</h2>' + blockedNoteHtml() + '<p class="muted">' + esc(t('cGateLead')) + '</p>' +
       '<div class="grid2" style="margin-top:10px"><div><h3>' + esc(t('cSignin')) + '</h3><label class="fld">' + esc(t('email')) + '<input id="cEmail" type="email" autocomplete="username"></label><label class="fld">' + esc(t('pw')) + '<input id="cPw" type="password" autocomplete="current-password"></label>' +
       '<div class="row" style="margin-top:8px"><button class="primary" id="cIn">' + esc(t('doSignin')) + '</button></div><div id="cInMsg" class="err" role="alert"></div></div>' +
       '<div><h3>' + esc(t('cSignup')) + '</h3><p class="muted">' + esc(t('cSignupLead')) + '</p><div id="cTokMsg"></div><label class="fld">' + esc(t('name')) + '<input id="cName" autocomplete="name"></label><label class="fld">' + esc(t('email')) + '<input id="cUEmail" type="email" autocomplete="email"></label><label class="fld">' + esc(t('pw')) + '<input id="cUPw" type="password" autocomplete="new-password"></label>' +
@@ -9172,9 +9294,10 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
           var open = !i.revoked_at && !i.used_by && !exp;
           return '<tr data-inv="' + esc(i.id) + '"><td><code>' + esc(i.token.slice(0, 8)) + '…</code></td><td>' + esc(i.email || '–') + '</td><td>' + esc(fmtDT(i.created_at)) + '</td><td>' + esc(fmtDT(i.expires_at)) + '</td><td>' + esc(st) + '</td><td>' + (open ? '<button data-crev="' + esc(i.id) + '">' + esc(t('revoke')) + '</button> <button data-ccp="' + esc(i.token) + '">' + esc(t('copy')) + '</button>' : '') + '</td></tr>';
         }).join('') + '</table></div>';
-        h += '<h3 style="margin-top:12px">👥 ' + esc(t('cTeam')) + '</h3><ul class="protolist" id="cTeam">' + r[1].map(function (d) { return '<li><b>' + esc(d.full_name || d.email) + '</b> · ' + esc(d.email) + (d.is_owner ? ' · <span class="pill">' + esc(t('owner')) + '</span>' : '') + '</li>'; }).join('') + '</ul>';
+        h += '<h3 style="margin-top:12px">👥 ' + esc(t('cTeam')) + '</h3>' + teamHtml(r[1].map(function (d) { return { key: d.id, name: d.full_name, email: d.email, owner: !!d.is_owner, disabled: !!d.disabled, at: d.disabled_at }; }), { supported: CL.blockSupported === true, self: u.id });
         h += '<h3 style="margin-top:12px">🧾 ' + esc(t('cLogT')) + '</h3><div class="tblwrap" style="max-height:220px"><table class="tbl" id="logTable"><tr><th>' + esc(t('date')) + '</th><th>' + esc(t('email')) + '</th><th>' + esc(t('action')) + '</th><th></th></tr>' + r[2].map(function (l) { return '<tr><td>' + esc(fmtDT(l.at)) + '</td><td>' + esc(l.email || '–') + '</td><td>' + esc(l.action) + '</td><td>' + esc(l.detail || '') + '</td></tr>'; }).join('') + '</table></div>';
         el.classList.remove('muted'); el.innerHTML = h;
+        bindTeam(function (id, disabled) { return CL.setDoctorDisabled(id, disabled).then(function () { draw(); }); }); // the database writes the access-log entry itself
         el.querySelectorAll('[data-crev]').forEach(function (b) { b.onclick = function () { b.disabled = true; CL.revokeInvite(b.dataset.crev).then(function () { audit('invite-revoke', b.dataset.crev); draw(); }, function (e) { b.disabled = false; alert(cErr(e)); }); }; });
         el.querySelectorAll('[data-ccp]').forEach(function (b) { b.onclick = function () { copyText(cloudInviteLink(b.dataset.ccp), b); }; });
       }, function (e) { var el = $('cOwnerBody'); if (el) el.textContent = cErr(e); });
@@ -9288,10 +9411,11 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
       put: function (pid, filmId, blob) { if (!cloudUser || !blob) return; uploadFilmFor(pid, filmId, blob).then(persist, function (e) { console.warn('film upload failed', e && e.code); }); },
       get: function (filmId) { var x = (store.xrays || []).filter(function (s) { return s.filmId === filmId && s.filmPath; })[0]; if (!x || !cloudUser) return Promise.reject(new Error('no film')); return CL.downloadFilm(x.filmPath).then(function (b) { return { blob: b }; }); }
     };
-    CL.onState(function () { var e = $('cSync'); if (e) e.textContent = syncLabel(); });
+    CL.onState(function (st) { var e = $('cSync'); if (e) e.textContent = syncLabel(); if (st && st.status === 'error' && st.error && (st.error.status === 401 || st.error.status === 403)) guardCheck(); });
+    if (CL.onBlocked) CL.onBlocked(cloudBlocked);
     if (CL.session) {
       cloudBusy = true; if (curTab === 'dash' || curTab === 'pts' || curTab === 'set') renderDash();
-      CL.restore().then(afterLogin).catch(function () { cloudBusy = false; cloudUser = null; refresh(); });
+      CL.restore().then(afterLogin).catch(function (e) { cloudBusy = false; cloudUser = null; if (e && e.code === 'BLOCKED') { blockedNotice = true; docGate = true; showTab('dash'); } refresh(); });
     } else if (portalKey) {
       CL.portal(portalKey).then(function (r) { if (!r || cloudUser) return; var p = adoptPortal(r); ctx.pid = p.id; ctx.procedure = p.procedure; ctx.tp = currentTp(p) || ''; syncPatientMeasure(p); if (curTab === 'proms') renderProms(); }, function () {});
     }
@@ -9314,12 +9438,13 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
     try { var su = new URL(location.href); su.searchParams.delete('pt'); history.replaceState(null, '', su.pathname + (su.search || '') + su.hash); } catch (e) {}
   }
   i18nStatic();
-  docGate = !!urlInvite; showTab(urlInvite ? 'dash' : 'proms');
+  if (!CLOUD) currentUser(); // DEMO: a doctor blocked in the meantime is signed out here and sees the notice on the sign-in screen
+  docGate = !!urlInvite || blockedNotice; showTab(urlInvite || blockedNotice ? 'dash' : 'proms');
   cloudInit();
   if (urlPt) [0, 300, 900].forEach(function (ms, k) { setTimeout(function () { // late re-renders (language, cloud start-up) are re-checked; never steals focus once the patient typed
     if (curTab !== 'proms' && !k) showTab('proms'); var i = $('pPid'); if (!i || i.value || document.activeElement === i) return; if (!k) window.scrollTo(0, 0); try { i.focus({ preventScroll: true }); } catch (e) { i.focus(); }
   }, ms); });
-  window.__orthoProms = { goDash: function () { if (!isDoc()) docGate = true; showTab('dash'); renderDash(); }, openPatient: function (pid, anchor) { openPts(pid, anchor); }, openPatients: function () { openPts(); }, ptsSub: function (s) { setPsub(s); }, get ptsSubs() { return PSUBS.slice(); }, ptsBack: function () { var b = $('psBack'); if (b) b.click(); }, get store() { return store; }, get auth() { return auth; }, showTab: showTab, seed: seed, exportCsv: exportCsv, openMeasure: openMeasure, get measCtx() { return measCtx; }, persist: function () { persist(); }, persistP: function () { return persistP(); }, audit: audit, cloud: { get mode() { return MODE; }, get user() { return cloudUser; }, get busy() { return cloudBusy; }, idle: function () { return CL ? CL.idle() : Promise.resolve(); }, importLocal: function (o) { return cloudImport(o); }, setMode: setMode }, currentUser: function () { return currentUser(); },
+  window.__orthoProms = { goDash: function () { if (!isDoc()) docGate = true; showTab('dash'); renderDash(); }, openPatient: function (pid, anchor) { openPts(pid, anchor); }, openPatients: function () { openPts(); }, ptsSub: function (s) { setPsub(s); }, get ptsSubs() { return PSUBS.slice(); }, ptsBack: function () { var b = $('psBack'); if (b) b.click(); }, get store() { return store; }, get auth() { return auth; }, showTab: showTab, seed: seed, exportCsv: exportCsv, openMeasure: openMeasure, get measCtx() { return measCtx; }, persist: function () { persist(); }, persistP: function () { return persistP(); }, audit: audit, cloud: { guardNow: function () { return guardCheck(true); }, get blockedNotice() { return blockedNotice; }, get mode() { return MODE; }, get user() { return cloudUser; }, get busy() { return cloudBusy; }, idle: function () { return CL ? CL.idle() : Promise.resolve(); }, importLocal: function (o) { return cloudImport(o); }, setMode: setMode }, currentUser: function () { return currentUser(); },
     lib: { I: I, P: P, PR: PR, PROC: PROC, ROLE: ROLE, TPS: TPS, TP_ORDER: TP_ORDER, tx: tx, jt: jt, setJoint: function (j) { JOVR = j || ''; }, variant: variant, srcNote: srcNote, thrText: thrText, tpName: tpName,
       fmtScore: fmtScore, subsHtml: subsHtml, bandHtml: bandHtml, actLabel: actLabel, ptTitle: ptTitle, ptInstr: function (id) { return PT_INSTR[id] || I[id].instructions; }, abbr: PT_ABBR, noSec: PT_NOSEC, srcLab: srcLab, esc: esc, lang: lang,
       get curTab() { return curTab; }, patientById: function (id) { return patientById(id); }, chartSvg: chartSvg, subName: subName }, refreshUser: function () { chatSync(); if (curTab === 'dash' || curTab === 'pts' || curTab === 'set') renderDash(); },
