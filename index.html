@@ -8748,7 +8748,7 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
   Object.assign(S.el, {
     npBtn: '＋ Νέος ασθενής', npEmpty: 'Δεν υπάρχουν ακόμα ασθενείς. Πατήστε «＋ Νέος ασθενής» για να καταχωρίσετε τον πρώτο σας ασθενή με ονοματεπώνυμο και ΑΜΚΑ.',
     npT: 'Νέος ασθενής', npLead: 'Το ονοματεπώνυμο και το ΑΜΚΑ τα βλέπουν μόνο οι ιατροί της ομάδας. Ο ασθενής μπαίνει στα ερωτηματολόγια γράφοντας το ΑΜΚΑ του.',
-    npLast: 'Επώνυμο', npFirst: 'Όνομα', npAmka: 'ΑΜΚΑ', npAmkaPh: '11 ψηφία', npSide: 'Πλευρά', npSideNone: '—', sideR: 'Δεξιά', sideL: 'Αριστερά', sideB: 'Αμφοτερόπλευρα',
+    npLast: 'Επώνυμο', npFirst: 'Όνομα', npAmka: 'ΑΜΚΑ', npAmkaPh: '11 ψηφία', npPhone: 'Τηλέφωνο', npPhonePh: '69xxxxxxxx · 2310xxxxxx · +30…', npPhoneOpt: '(προαιρετικό)', npErrPhone: 'Μη έγκυρο τηλέφωνο. Χρησιμοποιήστε μόνο ψηφία, +, κενά, παύλες ή παρενθέσεις (7–15 ψηφία).', phEdit: 'Επεξεργασία', phAdd: 'Προσθήκη', phSave: 'Αποθήκευση', phCancel: 'Άκυρο', phSaving: 'Αποθήκευση…', phSaved: '✓ Αποθηκεύτηκε', phErrSave: 'Η αποθήκευση απέτυχε. Δοκιμάστε ξανά.', npSide: 'Πλευρά', npSideNone: '—', sideR: 'Δεξιά', sideL: 'Αριστερά', sideB: 'Αμφοτερόπλευρα',
     npSurg: 'Ημερομηνία επέμβασης', npSurgHint: 'Αφήστε το κενό αν δεν έχει οριστεί ακόμα· τα προεγχειρητικά ερωτηματολόγια ανοίγουν αμέσως.', npAge: 'Ηλικία', npSex: 'Φύλο', sexM: 'Άνδρας', sexF: 'Γυναίκα',
     npOpt: 'Προαιρετικά ερωτηματολόγια (πέρα από το βασικό σετ)', npCam: 'Μέτρηση εύρους κίνησης με κάμερα', npAlign: 'Στόχος ευθυγράμμισης (TKA)', npSave: '✓ Αποθήκευση ασθενή', npCancel: 'Ακύρωση', npSaving: 'Αποθήκευση…',
     npErrLast: 'Συμπληρώστε το επώνυμο.', npErrFirst: 'Συμπληρώστε το όνομα.', npErrAmka_empty: 'Συμπληρώστε το ΑΜΚΑ.', npErrAmka_format: 'Το ΑΜΚΑ πρέπει να έχει ακριβώς 11 ψηφία.',
@@ -8763,7 +8763,7 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
   Object.assign(S.en, {
     npBtn: '＋ New patient', npEmpty: 'No patients yet. Press “＋ New patient” to register your first patient with full name and AMKA.',
     npT: 'New patient', npLead: 'Full name and AMKA (Greek social security number) are visible to the team’s doctors only. The patient opens the questionnaires by typing their AMKA.',
-    npLast: 'Surname', npFirst: 'First name', npAmka: 'AMKA', npAmkaPh: '11 digits', npSide: 'Side', npSideNone: '—', sideR: 'Right', sideL: 'Left', sideB: 'Bilateral',
+    npLast: 'Surname', npFirst: 'First name', npAmka: 'AMKA', npAmkaPh: '11 digits', npPhone: 'Phone', npPhonePh: '69xxxxxxxx · 2310xxxxxx · +30…', npPhoneOpt: '(optional)', npErrPhone: 'Invalid phone number. Use only digits, +, spaces, dashes or brackets (7–15 digits).', phEdit: 'Edit', phAdd: 'Add', phSave: 'Save', phCancel: 'Cancel', phSaving: 'Saving…', phSaved: '✓ Saved', phErrSave: 'Saving failed. Please try again.', npSide: 'Side', npSideNone: '—', sideR: 'Right', sideL: 'Left', sideB: 'Bilateral',
     npSurg: 'Date of surgery', npSurgHint: 'Leave blank if not scheduled yet; the pre-op questionnaires open right away.', npAge: 'Age', npSex: 'Sex', sexM: 'Male', sexF: 'Female',
     npOpt: 'Optional questionnaires (in addition to the core set)', npCam: 'Camera range-of-motion measurement', npAlign: 'Alignment target (TKA)', npSave: '✓ Save patient', npCancel: 'Cancel', npSaving: 'Saving…',
     npErrLast: 'Please enter the surname.', npErrFirst: 'Please enter the first name.', npErrAmka_empty: 'Please enter the AMKA.', npErrAmka_format: 'The AMKA must have exactly 11 digits.',
@@ -8787,6 +8787,13 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
   }
   function findByAmka(a) { return store.patients.filter(function (p) { return p.amka && p.amka === a; })[0]; }
   function patientInstr() { return fmtT('npInstr', 'https://orthothessaly.github.io/'); }
+  /** Phone: optional, stored as typed (trimmed). Light check only: rejects letters / obvious junk, not unusual formats. Returns '' when acceptable. */
+  function phoneProblem(v) {
+    v = String(v == null ? '' : v).trim(); if (!v) return '';
+    var d = v.replace(/\D/g, '').length;
+    return /[^\d\s+()\-./]/.test(v) || v.lastIndexOf('+') > 0 || d < 7 || d > 15 ? 'phone' : '';
+  }
+  function phoneHref(v) { return 'tel:' + String(v).replace(/[^\d+]/g, ''); }
   function npHtml() {
     if (np.done) {
       var dp = patientById(np.done);
@@ -8801,6 +8808,7 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
       '<label class="fld">' + esc(t('npLast')) + ' *<input id="npLast" autocomplete="off" maxlength="80" value="' + esc(f.lastName || '') + '">' + er('last') + '</label>' +
       '<label class="fld">' + esc(t('npFirst')) + ' *<input id="npFirst" autocomplete="off" maxlength="80" value="' + esc(f.firstName || '') + '">' + er('first') + '</label>' +
       '<label class="fld">' + esc(t('npAmka')) + ' *<input id="npAmka" inputmode="numeric" autocomplete="off" maxlength="20" placeholder="' + esc(t('npAmkaPh')) + '" value="' + esc(f.amka || '') + '">' + er('amka') + '</label>' +
+      '<label class="fld">' + esc(t('npPhone')) + ' <span class="muted npsmall">' + esc(t('npPhoneOpt')) + '</span><input id="npPhone" type="tel" inputmode="tel" autocomplete="off" maxlength="30" placeholder="' + esc(t('npPhonePh')) + '" value="' + esc(f.phone || '') + '">' + er('phone') + '</label>' +
       '<label class="fld">' + esc(t('proc')) + '<select id="npProc">' + Object.keys(PROC).map(function (k) { return opt(k, tx(PROC[k].name), proc === k); }).join('') + '</select></label>' +
       '<label class="fld">' + esc(t('npSide')) + '<select id="npSide">' + opt('', t('npSideNone'), !f.side) + ['R', 'L', 'B'].map(function (s) { return opt(s, t('side' + s), f.side === s); }).join('') + '</select></label>' +
       '<label class="fld">' + esc(t('npSurg')) + '<input type="date" id="npSurg" value="' + esc(f.surgeryDate || '') + '"><span class="muted npsmall">' + esc(t('npSurgHint')) + '</span></label>' +
@@ -8819,7 +8827,7 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
   function npRead() {
     var f = np.f, v = function (id) { var e = $(id); return e ? e.value : ''; };
     if (!$('npForm')) return f;
-    f.lastName = v('npLast').trim(); f.firstName = v('npFirst').trim(); f.amka = v('npAmka'); f.procedure = v('npProc'); f.side = v('npSide'); f.surgeryDate = v('npSurg');
+    f.lastName = v('npLast').trim(); f.firstName = v('npFirst').trim(); f.amka = v('npAmka'); f.phone = v('npPhone').trim(); f.procedure = v('npProc'); f.side = v('npSide'); f.surgeryDate = v('npSurg');
     f.age = v('npAge') === '' ? null : +v('npAge'); f.sex = v('npSex'); if ($('npAlign')) f.alignTarget = v('npAlign'); f.ulType = f.procedure === 'UL' && $('npUlType') ? v('npUlType') : ''; f.camera = !!($('npCam') && $('npCam').checked);
     f.optional = [].slice.call(document.querySelectorAll('[data-npopt]')).filter(function (c) { return c.checked; }).map(function (c) { return c.dataset.npopt; });
     return f;
@@ -8827,19 +8835,20 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
   function openNewPatient(pre) { np = { open: true, err: {}, dup: '', done: null, f: pre || { procedure: dsel.proc || 'TKA' }, busy: false }; showTab('dash'); renderDash(); var e = $('npForm'); if (e) { if (e.scrollIntoView) e.scrollIntoView({ block: 'start' }); var l = $('npLast'); if (l) l.focus(); } }
   function npValidate(f) {
     var e = {}, pr = ID.amkaProblem(f.amka);
-    if (!f.lastName) e.last = t('npErrLast'); if (!f.firstName) e.first = t('npErrFirst'); if (pr) e.amka = t('npErrAmka_' + pr);
+    if (!f.lastName) e.last = t('npErrLast'); if (!f.firstName) e.first = t('npErrFirst'); if (pr) e.amka = t('npErrAmka_' + pr); if (phoneProblem(f.phone)) e.phone = t('npErrPhone');
     if (f.age != null && !(f.age >= 0 && f.age <= 130)) f.age = null;
     return e;
   }
   function saveNewPatient() {
     var f = npRead(); np.err = npValidate(f); np.dup = '';
-    if (Object.keys(np.err).length) { renderDash(); var k = Object.keys(np.err)[0], m = { last: 'npLast', first: 'npFirst', amka: 'npAmka' }[k]; if ($(m)) $(m).focus(); return; }
+    if (Object.keys(np.err).length) { renderDash(); var k = Object.keys(np.err)[0], m = { last: 'npLast', first: 'npFirst', amka: 'npAmka', phone: 'npPhone' }[k]; if ($(m)) $(m).focus(); return; }
     var amka = ID.normalizeAmka(f.amka), ex = findByAmka(amka);
     if (ex) { np.dup = ex.id; renderDash(); return; }
     var cu = currentUser(), code = ID.genCode(function (c) { return !!findPatient(c); });
     var p = { id: code, amka: amka, lastName: f.lastName.slice(0, 80), firstName: f.firstName.slice(0, 80), procedure: f.procedure, surgeryDate: f.surgeryDate || null, side: f.side || undefined,
       age: f.age == null ? undefined : f.age, sex: f.sex || undefined, optional: (f.optional || []).slice(), camera: f.procedure !== 'UL' && !!f.camera, demo: !CLOUD, created: today(),
       enteredBy: cu ? { email: cu.email, name: cu.name } : null };
+    if (f.phone) p.phone = f.phone.slice(0, 30); // doctor-only: lives in patients.extra (not a column, not returned by the patient RPC)
     if (f.procedure === 'TKA' && f.alignTarget) p.alignTarget = f.alignTarget;
     if (f.procedure === 'UL' && P.UL_TYPES[f.ulType]) p.ulType = f.ulType;
     if (window.__hx) p.history = window.__hx.npFinal(f, p);
@@ -9041,8 +9050,32 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
     if ($('psBack')) $('psBack').onclick = function () { nav(function () { dsel.pid = ''; renderDash(); }); window.scrollTo(0, 0); };
     if ($('psToDash')) $('psToDash').onclick = function () { nav(function () { showTab('dash'); }); var r = document.querySelector('#ptTable tr.selrow'); if (r && r.scrollIntoView) r.scrollIntoView({ block: 'center' }); };
     if ($('psXrGo')) $('psXrGo').onclick = function () { showTab('xray'); window.scrollTo(0, 0); };
+    if ($('psFile')) { var ppt = patientById($('psFile').dataset.pid); if (ppt) bindPhone(ppt); }
     document.querySelectorAll('#psFile [data-psgo]').forEach(function (b) { b.onclick = function () { setPsub(b.dataset.psgo); }; });
     if (curTab === 'pts') chipInView();
+  }
+  var phs = { pid: '', busy: false, msg: '', ok: '' }; // inline phone editor in the patient details (doctor-only view)
+  function phoneRow(p) {
+    var ed = phs.pid === p.id, v = p.phone || '', k = '<dt>' + esc(t('npPhone')) + '</dt><dd id="psPhoneDd">';
+    if (!ed) return k + '<span id="psPhone">' + (v ? '<a href="' + esc(phoneHref(v)) + '" id="psPhoneLink">' + esc(v) + '</a>' : '–') + '</span> <button class="small ghost" id="psPhoneEdit">✎ ' + esc(t(v ? 'phEdit' : 'phAdd')) + '</button>' + (phs.ok && phs.okPid === p.id ? ' <span class="ok" id="psPhoneOk" role="status">' + esc(phs.ok) + '</span>' : '') + '</dd>';
+    return k + '<span class="row psphed"><input id="psPhoneIn" type="tel" inputmode="tel" autocomplete="off" maxlength="30" placeholder="' + esc(t('npPhonePh')) + '" value="' + esc(phs.val != null ? phs.val : v) + '" aria-label="' + esc(t('npPhone')) + '"' + (phs.busy ? ' disabled' : '') + '>' +
+      '<button class="small go" id="psPhoneSave"' + (phs.busy ? ' disabled' : '') + '>' + esc(t(phs.busy ? 'phSaving' : 'phSave')) + '</button><button class="small ghost" id="psPhoneCancel"' + (phs.busy ? ' disabled' : '') + '>' + esc(t('phCancel')) + '</button></span><span class="err npe" id="psPhoneErr" role="alert">' + esc(phs.msg || '') + '</span></dd>';
+  }
+  function bindPhone(p) {
+    var ed = $('psPhoneEdit'), sv = $('psPhoneSave'), cn = $('psPhoneCancel'), inp = $('psPhoneIn');
+    if (ed) ed.onclick = function () { phs = { pid: p.id, busy: false, msg: '', ok: '', val: null }; renderDash(); var i = $('psPhoneIn'); if (i) i.focus(); };
+    if (cn) cn.onclick = function () { phs = { pid: '', busy: false, msg: '', ok: '' }; renderDash(); };
+    if (inp) inp.onkeydown = function (e) { if (e.key === 'Enter' && sv) sv.click(); else if (e.key === 'Escape' && cn) cn.click(); };
+    if (sv) sv.onclick = function () {
+      var v = (inp.value || '').trim(); phs.val = inp.value;
+      if (phoneProblem(v)) { phs.msg = t('npErrPhone'); renderDash(); var i = $('psPhoneIn'); if (i) i.focus(); return; }
+      var old = p.phone; if (v) p.phone = v.slice(0, 30); else delete p.phone;
+      phs.busy = true; phs.msg = ''; renderDash();
+      persistP().then(function () { phs = { pid: '', busy: false, msg: '', ok: t('phSaved'), okPid: p.id }; renderDash(); setTimeout(function () { phs.ok = ''; var o = $('psPhoneOk'); if (o) o.remove(); }, 4000); }, function () {
+        if (old === undefined) delete p.phone; else p.phone = old; // not stored: put the previous value back, keep the editor open
+        phs.busy = false; phs.msg = t('phErrSave'); renderDash(); var i = $('psPhoneIn'); if (i) i.focus();
+      });
+    };
   }
   function ptFileHtml(p, td) {
     var r = ptSummary(p, td), sx = p.sex === 'M' ? t('sexM') : p.sex === 'F' ? t('sexF') : '';
@@ -9053,7 +9086,7 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
     h += '<nav class="pssubs" id="ptsSubs" role="tablist">' + PSUBS.map(function (s) { var on = s === psub; return '<button role="tab" data-psub="' + s + '" class="' + (on ? 'on' : '') + '" aria-selected="' + on + '">' + esc(t('psSub_' + s)) + '</button>'; }).join('') + '</nav>';
     var sec = function (s, inner) { return '<section class="psub' + (s === psub ? '' : ' hidden') + '" id="psub-' + s + '" data-psubp="' + s + '" role="tabpanel">' + inner + '</section>'; };
     var dl = function (k, v) { return v ? '<dt>' + esc(k) + '</dt><dd>' + v + '</dd>' : ''; };
-    var info = '<h3>' + esc(t('infoT')) + '</h3><dl class="psdl" id="psInfo">' + dl(t('fldName'), esc(ptName(p) || '–')) + dl(t('npAmka'), esc(p.amka || '–')) + dl(t('npCode'), esc(p.id)) + dl(t('proc'), esc(tx(PROC[p.procedure].name)) + (p.procedure === 'UL' && P.UL_TYPES[p.ulType] ? ' · ' + esc(tx(P.UL_TYPES[p.ulType])) : '')) + dl(t('npSide'), esc(sideTxt(p))) + dl(t('npAge'), p.age ? esc(p.age) : '') + dl(t('npSex'), esc(sx)) +
+    var info = '<h3>' + esc(t('infoT')) + '</h3><dl class="psdl" id="psInfo">' + dl(t('fldName'), esc(ptName(p) || '–')) + dl(t('npAmka'), esc(p.amka || '–')) + phoneRow(p) + dl(t('npCode'), esc(p.id)) + dl(t('proc'), esc(tx(PROC[p.procedure].name)) + (p.procedure === 'UL' && P.UL_TYPES[p.ulType] ? ' · ' + esc(tx(P.UL_TYPES[p.ulType])) : '')) + dl(t('npSide'), esc(sideTxt(p))) + dl(t('npAge'), p.age ? esc(p.age) : '') + dl(t('npSex'), esc(sx)) +
       dl(t('surgery'), esc(p.surgeryDate || '—')) + dl(t('colPod'), esc(r.po.txt)) + dl(t('enteredBy'), esc(p.enteredBy ? p.enteredBy.name + (p.enteredBy.email ? ' <' + p.enteredBy.email + '>' : '') : '–')) + dl(t('created'), esc(p.created || '')) + dl(t('subsN'), String(r.ns)) + '</dl>';
     info += '<h3>' + esc(t('infoSum')) + '</h3><dl class="psdl">' + dl(t('psLatest'), lastHtml(r)) + dl('MCID / PASS', mcBadges(r) || '–') + dl(t('psPending'), pendHtml(r)) + '</dl>';
     info += '<div class="psgo">' + PSUBS.filter(function (s) { return s !== 'info'; }).map(function (s) { return '<button class="small ghost" data-psgo="' + s + '">' + esc(t('psSub_' + s)) + ' →</button>'; }).join('') + '</div>';
