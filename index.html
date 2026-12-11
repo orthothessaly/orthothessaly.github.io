@@ -1327,6 +1327,15 @@ body.thp-print .htoreport{display:block;position:fixed;inset:0;z-index:100000;ov
   .thp-prcols{gap:8px}.thp-prcols .thah3{font-size:9pt;margin:3px 0 1px}.thp-prcols .tbl{font-size:6.9pt}.thp-prcols .tbl td,.thp-prcols .tbl th{padding:1px 4px;line-height:1.2}
   .thpreport .tblwrap{margin:0}.thpreport .small{font-size:7pt}
 }
+/* manufacturer size tables: system selector, published values, sources */
+#thpSysBlk .thpctl { flex-wrap: wrap; }
+#thpSysBlk .fld.inl { max-width: 100%; min-width: 0; }
+#thpSysBlk select { max-width: 100%; min-width: 0; flex: 1 1 auto; text-overflow: ellipsis; }
+.thpvarseg { flex-wrap: wrap; }
+.thpspech th { text-align: left; font-weight: 600; padding-top: .5em; }
+.thpnote details { margin: .3em 0; }
+.thpnote ul { margin: .2em 0 .2em 1.1em; padding: 0; }
+.thpsrcurl { word-break: break-all; opacity: .8; }
 /* ===== 🧠 Quiz (doctors only) – mobile-first ===== */
 #tab-quiz h2{margin:0;font-size:1.25rem;color:var(--brand)}
 .qzbar,.qzrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.qzsp{flex:1}
@@ -22726,10 +22735,11 @@ window.OrthoQRGen = qrcode; })();
 // trochanter (mm) and a medio-lateral shift; head centre from the stem offset (standard / high), CCD angle and the head offset (S / M / L).
 // Prediction (translation model, femoral rotation ignored): the femur moves so that the planned head centre meets the cup centre →
 // Δleg length = (cup centre − head centre) · n; femoral offset = head centre → femoral axis; acetabular offset = cup centre → teardrop (along u).
-// GENERIC sizes only (not manufacturer templates); further systems can be added as data with addSystem(). Values only, no interpretation.
+// GENERIC sizes built in; manufacturer size tables (published dimensions, schematic outlines) are registered as data with addSystem() from
+// src/xray/xray-tha-systems.js. Values only, no interpretation.
 (function (root) {
   'use strict';
-  var VERSION = 'thaplan-1.0', D = 180 / Math.PI;
+  var VERSION = 'thaplan-1.1', D = 180 / Math.PI;
   var okP = function (p) { return !!p && isFinite(p.x) && isFinite(p.y); };
   var sub = function (a, b) { return { x: a.x - b.x, y: a.y - b.y }; }, add = function (a, b) { return { x: a.x + b.x, y: a.y + b.y }; }, mul = function (a, k) { return { x: a.x * k, y: a.y * k }; };
   var dot = function (a, b) { return a.x * b.x + a.y * b.y; }, len = function (a) { return Math.hypot(a.x, a.y); }, unit = function (a) { var l = len(a); return l > 1e-12 ? { x: a.x / l, y: a.y / l } : null; };
@@ -22764,8 +22774,21 @@ window.OrthoQRGen = qrcode; })();
   function stemRow(sys, size) { var s = stemSys(sys), r = s.rows.filter(function (x) { return x[0] === String(size); })[0]; if (!r) return null; var o = {}; s.cols.forEach(function (c, i) { o[c] = r[i]; }); o.idx = s.rows.indexOf(r); return o; }
   function stemSizes(sys) { return stemSys(sys).rows.map(function (r) { return r[0]; }); }
   /** Stem medio-lateral width (mm) at depth s below the medial resection point (piecewise linear over the knots; 0 outside the body). */
-  function stemWidth(row, s, sys) { if (!row || s < 0 || s > row.L) return 0; var k = stemSys(sys).knots.concat([row.L]), w = [row.W0, row.W15, row.W35, row.W95, row.Wtip];
+  function stemWidth(row, s, sys) { if (!row || s < 0 || s > row.L) return 0; var k0 = stemSys(sys).knots, w0 = [row.W0, row.W15, row.W35, row.W95], k = [], w = [];
+    k0.forEach(function (x, i) { if (x < row.L) { k.push(x); w.push(w0[i]); } }); k.push(row.L); w.push(row.Wtip); // knots beyond a short stem are dropped
     for (var i = 0; i < k.length - 1; i++) if (s <= k[i + 1]) return w[i] + (w[i + 1] - w[i]) * (s - k[i]) / (k[i + 1] - k[i]); return row.Wtip; }
+  /** Head diameters (mm) and head offsets (mm, as labelled by the manufacturer) of a stem system; generic: 28/32/36 with S/M/L −3.5/0/+3.5. */
+  function headDiams(sys) { var S = stemSys(sys); return S.heads ? Object.keys(S.heads).map(Number).sort(function (a, b) { return a - b; }) : SYS.heads.diam.slice(); }
+  function headOffsets(sys, d) { var S = stemSys(sys); if (!S.heads) return SYS.heads.offsets.map(function (o) { return { id: o.id, mm: o.mm }; });
+    var z = S.heads[d] || S.heads[headDiams(sys)[0]]; return z.map(function (mm) { return { id: (mm > 0 ? '+' : mm < 0 ? '−' : '±') + String(Math.abs(mm)), mm: mm }; }); }
+  /** Neutral (template reference) head of a stem system: the head offset at which the published offsets are given. */
+  function refHead(sys) { var S = stemSys(sys); return S.refHead || 0; }
+  /** Families (brand + stem line) with their variants, for the UI; generic first. */
+  function stemFamilies() { var out = [], seen = {}; Object.keys(SYS.stem).forEach(function (id) { var S = SYS.stem[id], f = S.fam || id; if (!seen[f]) { seen[f] = { fam: f, brand: S.brand || '', name: S.name, generic: !!S.generic, variants: [] }; out.push(seen[f]); } seen[f].variants.push(id); }); return out; }
+  function famOf(sys) { var S = stemSys(sys); return S.fam || S.id; }
+  function cupList() { return Object.keys(SYS.cup).map(function (id) { return SYS.cup[id]; }); }
+  /** Short label of a system for headlines / print (generic → 'Generic'). */
+  function sysShort(kind, id) { var S = kind === 'cup' ? cupSys(id) : stemSys(id); return S.generic ? 'Generic' : S.short || S.id; }
   /** Nearest cup size to a diameter (ties → larger) + neighbours. */
   function cupSuggest(diam, sys) { var z = cupSys(sys).sizes, best = null; if (!(diam > 0)) return null; z.forEach(function (s) { if (best == null || Math.abs(s - diam) < Math.abs(best - diam) - 1e-9 || (Math.abs(Math.abs(s - diam) - Math.abs(best - diam)) < 1e-9 && s > best)) best = s; });
     var i = z.indexOf(best); return { size: best, smaller: i > 0 ? z[i - 1] : null, larger: i < z.length - 1 ? z[i + 1] : null, inTable: diam >= z[0] - 1 && diam <= z[z.length - 1] + 1 }; }
@@ -22815,9 +22838,9 @@ window.OrthoQRGen = qrcode; })();
   /** stem: { size, sys, off: 'std'|'high', head (mm: −3.5 / 0 / +3.5), headD, osteo (mm above the LT tip), ml (mm, + = medial) } */
   function stemGeom(stem, fm, sys) {
     if (!stem || !fm || fm.sLT == null) return null; var row = stemRow(sys, stem.size); if (!row) return null; var S = stemSys(sys);
-    var osteo = isFinite(stem.osteo) ? +stem.osteo : DEF.osteo, ml = isFinite(stem.ml) ? +stem.ml : 0, b = (180 - S.ccd) / D, hd = isFinite(stem.head) ? +stem.head : 0;
+    var osteo = isFinite(stem.osteo) ? +stem.osteo : DEF.osteo, ml = isFinite(stem.ml) ? +stem.ml : 0, b = (180 - S.ccd) / D, hd = (isFinite(stem.head) ? +stem.head : refHead(sys)) - refHead(sys);
     var O = add(fm.at(fm.sLT - osteo), mul(fm.m, ml)), P = function (s, w) { return add(O, add(mul(fm.a, s), mul(fm.m, w))); };
-    var off = row.offStd + (stem.off === 'high' ? (S.highAdd || 0) : 0), e = { s: -Math.cos(b), w: Math.sin(b) }, p = { s: Math.sin(b), w: Math.cos(b) };
+    var off = row.offStd + (stem.off === 'high' && S.generic ? (S.highAdd || 0) : 0), e = { s: -Math.cos(b), w: Math.sin(b) }, p = { s: Math.sin(b), w: Math.cos(b) };
     var H = { s: -row.V + e.s * hd, w: off + e.w * hd }, H0 = { s: -row.V, w: off };
     var hl = function (s) { var w35 = stemWidth(row, 35, sys) / 2; return s >= 35 ? stemWidth(row, s, sys) / 2 : w35 + (35 - Math.max(0, s)) * 0.06; };
     var hm = function (s) { return Math.max(1, stemWidth(row, Math.max(0, s), sys) - hl(s)); };
@@ -22859,7 +22882,7 @@ window.OrthoQRGen = qrcode; })();
   /** o: { pts, cal, side, ref, cup, stem, cupSys, stemSys } → all values (mm / deg; null where not available). */
   function evaluate(o) {
     o = o || {}; var T = root.OrthoTHA, pts = o.pts || {}, cal = o.cal || calibration({}), side = o.side === 'L' ? 'L' : o.side === 'R' ? 'R' : '', ct = side === 'R' ? 'L' : 'R';
-    var r = { version: VERSION, cal: cal, side: side, scaled: cal.mmPerPx > 0, need: [] }, has = r.scaled;
+    var r = { version: VERSION, cal: cal, side: side, scaled: cal.mmPerPx > 0, need: [], cupSys: cupSys(o.cupSys).id, stemSys: stemSys(o.stemSys).id }, has = r.scaled;
     r.meas = T ? T.measure(pts, { cal: cal, ref: o.ref, op: side, cup: false }) : null;
     var fr = r.fr = frame(pts, side, cal); if (!side) r.need.push('side'); if (!has) r.need.push('cal'); if (has && !fr && side) r.need.push('teardrop');
     var M = r.meas, nat = M && side ? M[side] : null, ctm = M && side ? M[ct] : null, mm = function (p) { return p ? mmP(p, cal) : null; };
@@ -22880,7 +22903,7 @@ window.OrthoQRGen = qrcode; })();
     var fm = r.fem = side && fr ? femur(pts, side, cal, fr) : null; r.canal = canal(pts, cal, fm);
     var osteo = o.stem && isFinite(o.stem.osteo) ? +o.stem.osteo : DEF.osteo; r.fit = stemFit(r.canal, osteo, o.stemSys);
     var sg = r.stemG = o.stem ? stemGeom(o.stem, fm, o.stemSys) : null;
-    if (sg) { var st = r.stem = { size: String(o.stem.size), off: o.stem.off === 'high' ? 'high' : 'std', head: +o.stem.head || 0, headD: o.stem.headD || DEF.headD, osteo: sg.osteo, ml: sg.ml, fo: Math.abs(fm.perp(sg.head)), stemOff: sg.off };
+    if (sg) { var st = r.stem = { size: String(o.stem.size), off: o.stem.off === 'high' && stemSys(o.stemSys).generic ? 'high' : 'std', head: isFinite(o.stem.head) ? +o.stem.head : refHead(o.stemSys), headD: o.stem.headD || DEF.headD, osteo: sg.osteo, ml: sg.ml, fo: Math.abs(fm.perp(sg.head)), stemOff: sg.off };
       st.fill = r.fit ? r.fit.rows.filter(function (x) { return x.size === st.size; })[0] || null : null;
       if (nat && nat.cor && has) { var nc = mm(nat.cor); st.natHeadAboveLT = fm.sLT - dot(sub(nc, fm.F1), fm.a); }
       st.headAboveLT = fm.sLT - dot(sub(sg.head, fm.F1), fm.a); }
@@ -22924,7 +22947,8 @@ window.OrthoQRGen = qrcode; })();
   function defaultStem(levels, sys, natAboveLT) { var f = stemFit(levels, DEF.osteo, sys), z = stemSizes(sys), size = f && f.suggested ? f.suggested : z[Math.floor(z.length / 2)], row = stemRow(sys, size), os = DEF.osteo;
     if (natAboveLT != null && isFinite(natAboveLT) && row) os = Math.max(0, Math.min(35, Math.round((natAboveLT - row.V) * 2) / 2));
     if (os !== DEF.osteo && levels && levels.length) { var f2 = stemFit(levels, os, sys); if (f2 && f2.suggested) { size = f2.suggested; row = stemRow(sys, size); if (natAboveLT != null) os = Math.max(0, Math.min(35, Math.round((natAboveLT - row.V) * 2) / 2)); } }
-    return { sys: sys || 'generic', size: size, off: 'std', head: 0, headD: DEF.headD, osteo: os, ml: 0 }; }
+    var hds = headDiams(sys), hD = hds.indexOf(DEF.headD) >= 0 ? DEF.headD : hds[0];
+    return { sys: stemSys(sys).id, size: size, off: 'std', head: refHead(sys), headD: hD, osteo: os, ml: 0 }; }
   /** Guide segments (px) for the canal levels: perpendicular to the femoral axis at z mm below the LT tip. */
   function guides(pts, cal, side) { var fr = frame(pts, side, cal), fm = femur(pts, side, cal, fr); if (!fm || fm.sLT == null) return [];
     return DEF.levels.map(function (z, i) { var c = fm.at(fm.sLT + z); return { j: i + 1, z: z, a: pxP(add(c, mul(fm.m, 24)), cal), b: pxP(add(c, mul(fm.m, -24)), cal) }; }); }
@@ -22933,6 +22957,7 @@ window.OrthoQRGen = qrcode; })();
   /** Rounded summary stored in the THA study (record.tha.plan.result). */
   function summary(r) {
     var n = function (v, d) { if (v == null || !isFinite(v)) return null; var k = Math.pow(10, d == null ? 2 : d); return Math.round(v * k) / k; }, o = { calSrc: r.cal.source, mmPerPx: n(r.cal.mmPerPx, 5), mag: n(r.cal.mag, 3), approx: !!r.cal.approx, uncal: !!r.cal.uncal };
+    if (r.cup) o.cupSys = r.cupSys || 'generic'; if (r.stem) o.stemSys = r.stemSys || 'generic';
     if (r.cup) { var c = r.cup; Object.assign(o, { cup: c.size, cupSmaller: c.sug && c.sug.smaller, cupLarger: c.sug && c.sug.larger, inc: n(c.inc, 1), cover: n(c.cover, 1), uncov: n(c.uncov), medEdge: n(c.medEdge), imV: n(c.imV), corH: n(c.h), corV: n(c.v), dhNat: n(c.dhNat), dvNat: n(c.dvNat), dhCt: n(c.dhCt), dvCt: n(c.dvCt) }); }
     if (r.ac) o.acDiam = n(r.ac.diam, 1);
     if (r.stem) { var s = r.stem; Object.assign(o, { stem: s.size, stemOff: s.off, head: s.head, headD: s.headD, osteo: n(s.osteo, 1), ml: n(s.ml, 1) }); }
@@ -22970,7 +22995,120 @@ window.OrthoQRGen = qrcode; })();
   }
   root.OrthoTHAPlan = { VERSION: VERSION, SYS: SYS, DEF: DEF, REF: REF, addSystem: addSystem, cupSys: cupSys, stemSys: stemSys, stemRow: stemRow, stemSizes: stemSizes, stemWidth: stemWidth,
     cupSuggest: cupSuggest, snapCup: snapCup, calibration: calibration, frame: frame, femur: femur, cupGeom: cupGeom, stemGeom: stemGeom, canal: canal, stemFit: stemFit, acetabulum: acetabulum,
+    headDiams: headDiams, headOffsets: headOffsets, refHead: refHead, stemFamilies: stemFamilies, famOf: famOf, cupList: cupList, sysShort: sysShort,
     evaluate: evaluate, solveOsteo: solveOsteo, solveLld: solveLld, inFit: inFit, defaultCup: defaultCup, defaultStem: defaultStem, guides: guides, inRef: inRef, summary: summary, mmP: mmP, pxP: pxP, synthHalf: synthHalf, synthTemplate: synthTemplate };
+})(typeof window !== 'undefined' ? window : globalThis);
+</script>
+<script id="ortho-xray-tha-systems">
+// ===== OrthoThessaly · 🦿 THA templating: manufacturer SIZE TABLES (data only; registered with OrthoTHAPlan.addSystem) =====
+// Every cup outer-diameter range, stem size, length, offset, vertical height / neck height / leg length, neck length, neck-shaft angle and head offset below is
+// copied from a PUBLISHED manufacturer surgical technique / brochure (source documents listed per system in `src`). Nothing here is a manufacturer template:
+// the outlines drawn on the film are SCHEMATIC (parametric) — the medio-lateral stem widths used for the canal-fill estimate are NOT published by the
+// manufacturers and are generated from a generic tapered profile (flag sch.W); where a reference value is not published (e.g. head-centre height, shoulder
+// height) the value is a marked schematic estimate (flags sch.V / sch.SH). Official templates and intra-operative trialling govern the final choice.
+(function (root) {
+  'use strict';
+  var PL = root.OrthoTHAPlan; if (!PL) return;
+  var D = 180 / Math.PI;
+  // ---------- schematic medio-lateral width profile (NOT published by manufacturers): generic tapered profile, smallest → largest size ----------
+  var G0 = [30, 19, 14, 9.5, 6.5], G1 = [42.1, 30, 23.9, 17.2, 12.6];
+  var schW = function (t) { return G0.map(function (a, i) { return Math.round((a + (G1[i] - a) * t) * 10) / 10; }); };
+  var SH_SCH = 18; // schematic shoulder height (mm above the medial resection point) where not published
+  var VSCH_ADD = 9; // schematic: head-centre height ≈ neck length · cos(180° − NSA) + 9 mm (only where no vertical height is published)
+  /** Builds a stem variant. rows: [{ size, len (published length, mm), lenRef: 'medial'|'overall', SH (mm, published-derived or null), off (published),
+   *  V (published head-centre height above the medial resection level or null), neck (published neck length or null) }] */
+  function stem(def) {
+    var n = def.rows.length, b = (180 - def.ccd) / D, spec = {}, schV = false, schSH = false;
+    var rows = def.rows.map(function (q, i) {
+      var w = schW(n > 1 ? i / (n - 1) : 0.5), SH = q.SH != null ? q.SH : SH_SCH, L = q.lenRef === 'medial' ? q.len : q.len - SH;
+      var V = q.V != null ? q.V : Math.round((q.neck * Math.cos(b) + VSCH_ADD) * 10) / 10;
+      if (q.V == null) schV = true; if (q.SH == null) schSH = true;
+      spec[q.size] = { len: q.len, lenRef: q.lenRef, lenB: q.lenB != null ? q.lenB : null, off: q.off, V: q.V != null ? q.V : null, neck: q.neck != null ? q.neck : null, nsa: def.ccd, tab: q.tab || null };
+      return [String(q.size), L, w[0], w[1], w[2], w[3], w[4], q.off, V, SH];
+    });
+    return { id: def.id, fam: def.fam, brand: def.brand, generic: false, short: def.short, name: def.name, variant: def.variant, ccd: def.ccd, highAdd: 0, knots: [0, 15, 35, 95],
+      cols: ['size', 'L', 'W0', 'W15', 'W35', 'W95', 'Wtip', 'offStd', 'V', 'SH'], rows: rows, spec: spec, refHead: def.refHead, heads: def.heads, headFam: def.headFam,
+      vLabel: def.vLabel || null, src: def.src, sch: { W: true, V: schV, SH: schSH }, note: def.note || null };
+  }
+  var R = function (sizes, f) { return sizes.map(function (s, i) { return f(s, i); }); };
+  // ===================== DePuy Synthes =====================
+  var SRC_CORAIL = [{ t: 'DePuy Synthes · CORAIL Total Hip System Surgical Technique (EMEA, 117227-221111, © 2022) — «Size Offerings» tables', url: 'https://www.kalteq.com/wp-content/uploads/2024/07/CORAIL-GENERAL.pdf' },
+    { t: 'DePuy Synthes · CORAIL Hip System Surgical Technique (US, DSUS/JRC/0116/1350) — «CORAIL AMT Stem Specifications»', url: 'https://tehranarkak.net/wp-content/uploads/2024/03/1245657_DSUSJRC01161350-Corail-ST-total-hip-system.pdf' }];
+  var SRC_DPHEAD = { t: 'DePuy Synthes · PINNACLE Hip Solutions Surgical Technique (DSUS/JRC/0414/0026(2)) — Ordering Information: ARTICUL/EZE 12/14 BIOLOX delta TS ceramic heads', url: 'https://tehranarkak.net/wp-content/uploads/2024/03/128437_DSUSJRC041400262-Pinnacle-ST.pdf' };
+  var DP_HEADS = { 28: [1.5, 5, 8.5, 12], 32: [1, 5, 9], 36: [1.5, 5, 8.5, 12] }; // ARTICUL/EZE 12/14 BIOLOX delta TS
+  var CL = { 8: [115, 93], 9: [130, 108], 10: [140, 118], 11: [145, 123], 12: [150, 128], 13: [155, 133], 14: [160, 138], 15: [165, 143], 16: [170, 148], 18: [180, 158], 20: [190, 168] }; // [A stem length, B length below the medial resection]
+  // [size, offset, neck height] — neck length constant per variant
+  var corail = function (id, short, varEl, varEn, ccd, neck, data, note) {
+    return stem({ id: 'depuy.corail.' + id, fam: 'depuy.corail', brand: 'DePuy Synthes', short: 'Corail ' + short, name: { el: 'DePuy Synthes CORAIL', en: 'DePuy Synthes CORAIL' }, variant: { el: varEl, en: varEn }, ccd: ccd,
+      refHead: 5, heads: DP_HEADS, headFam: 'ARTICUL/EZE 12/14 BIOLOX delta TS', vLabel: { el: 'Neck height', en: 'Neck height' }, src: SRC_CORAIL.concat([SRC_DPHEAD]), note: note,
+      rows: data.map(function (q) { var c = CL[q[0]]; return { size: q[0], len: c[1], lenB: c[1], lenRef: 'medial', SH: c[0] - c[1], off: q[1], V: q[2], neck: neck, tab: { A: c[0] } }; }) });
+  };
+  PL.addSystem('stem', corail('std135', 'STD 135°', 'Standard (STD) 135°', 'Standard (STD) 135°', 135, 39, [[8, 38.3, 36], [9, 38.8, 36], [10, 39.5, 36], [11, 40.3, 36], [12, 41.0, 36], [13, 41.7, 36], [14, 42.3, 36], [15, 43.0, 36], [16, 43.8, 36], [18, 44.8, 36], [20, 45.8, 36]]));
+  PL.addSystem('stem', corail('kho135', 'KHO 135°', 'High offset (KHO) 135°', 'High offset (KHO) 135°', 135, 43, [[9, 45.7, 35], [10, 46.4, 35], [11, 47.2, 35], [12, 47.9, 35], [13, 48.5, 35], [14, 49.2, 35], [15, 49.9, 35], [16, 50.7, 35], [18, 51.8, 36], [20, 52.9, 36]], { el: 'Τιμές της collarless έκδοσης (KHO collared 18 / 20: 51,7 / 52,7 mm).', en: 'Collarless values (KHO collared 18 / 20: 51.7 / 52.7 mm).' }));
+  PL.addSystem('stem', corail('kla125', 'KLA 125°', 'Coxa vara (KLA) 125°', 'Coxa vara (KLA) 125°', 125, 40, [[9, 45.6, 30], [10, 46.3, 30], [11, 47.1, 30], [12, 47.8, 30], [13, 48.5, 30], [14, 49.1, 30], [15, 49.8, 30], [16, 50.6, 30], [18, 51.8, 31], [20, 52.8, 31]]));
+  PL.addSystem('stem', corail('std125', 'STD 125°', 'Standard (STD) 125°', 'Standard (STD) 125°', 125, 35, [[8, 38.4, 31], [9, 38.9, 31], [10, 39.6, 31], [11, 40.4, 31], [12, 41.1, 31], [13, 41.7, 31], [14, 42.4, 31]], { el: 'Μεγέθη 8–14 (collared· collarless μόνο 8–10).', en: 'Sizes 8–14 (collared; collarless 8–10 only).' }));
+  PL.addSystem('stem', corail('sn135', 'SN 135°', 'Short neck (SN) 135°', 'Short neck (SN) 135°', 135, 32, [[8, 33.0, 31], [9, 33.5, 31], [10, 34.2, 31], [11, 35.0, 31], [12, 35.7, 31], [13, 36.4, 31], [14, 37.0, 31]], { el: 'Μεγέθη 8–14 (collared· collarless μόνο 8–10).', en: 'Sizes 8–14 (collared; collarless 8–10 only).' }));
+  PL.addSystem('cup', { id: 'depuy.pinnacle', brand: 'DePuy Synthes', short: 'Pinnacle', name: { el: 'DePuy Synthes PINNACLE (Bantam 38–46 · 100 / Sector 48–66 mm)', en: 'DePuy Synthes PINNACLE (Bantam 38–46 · 100 / Sector 48–66 mm)' },
+    sizes: [38, 40, 42, 44, 46, 48, 50, 52, 54, 56, 58, 60, 62, 64, 66], note: { el: 'Ø = πραγματική διάμετρος πάνω από την επικάλυψη. 38–46 mm: Bantam· 48–66 mm: 100 Series / Sector (Multi-Hole έως 72 mm).', en: 'Ø = true diameter over the coating. 38–46 mm: Bantam; 48–66 mm: 100 Series / Sector (Multi-Hole up to 72 mm).' },
+    src: [{ t: 'DePuy Synthes · PINNACLE Hip Solutions Surgical Technique (DSUS/JRC/0414/0026(2)) — Shell Options / true-dimension note', url: 'https://tehranarkak.net/wp-content/uploads/2024/03/128437_DSUSJRC041400262-Pinnacle-ST.pdf' }] });
+  // ===================== Stryker =====================
+  var SRC_ACC = [{ t: 'Stryker · Accolade II Femoral Hip System Surgical Protocol (ACCII-SP-1 Rev-4, © 2022) — implant table (neck length, stem length, offset) and V40 head offsets', url: 'https://az621074-1-cugdarb7eqgsg5g5.a01.azurefd.net/syk-mobile-content-cdn/global-content-system/SYKGCSDOC-2-45343/OrTQyxQIqD2-WhrxKy8f3JDuPuEV4Q/ACCII_SP_1.pdf' },
+    { t: 'Stryker · Accolade II Design Rationale (ACCII-PG-3 Rev-1)', url: 'https://www.stryker.com/content/dam/stryker/joint-replacement/products/accoladeii/resources/Accolade%20II%20Design%20Rationale%20ACCII-PG-3_Rev-1_22894.pdf' }];
+  var ACC_SZ = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11'], ACC_NECK = [27, 27, 30, 30, 35, 35, 35, 37, 37, 37, 40, 40], ACC_LEN = [93, 96, 99, 102, 105, 108, 111, 114, 117, 120, 123, 126];
+  var SK_HEADS = { 28: [-4, -2.7, 0, 4], 32: [-4, 0, 4], 36: [-5, -2.5, 0, 2.5, 5, 7.5] }; // BIOLOX delta V40
+  var acc = function (id, ccd, off, varEl, varEn) { return stem({ id: 'stryker.accolade2.' + id, fam: 'stryker.accolade2', brand: 'Stryker', short: 'Accolade II ' + ccd + '°', name: { el: 'Stryker Accolade II', en: 'Stryker Accolade II' }, variant: { el: varEl, en: varEn }, ccd: ccd,
+    refHead: 0, heads: SK_HEADS, headFam: 'BIOLOX delta V40', src: SRC_ACC, rows: R(ACC_SZ, function (s, i) { return { size: s, len: ACC_LEN[i], lenRef: 'overall', SH: null, off: off[i], V: null, neck: ACC_NECK[i] }; }) }); };
+  PL.addSystem('stem', acc('132', 132, [28, 29, 33, 35, 38, 40, 41, 46, 47, 49, 51, 53], 'Standard offset 132°', 'Standard offset 132°'));
+  PL.addSystem('stem', acc('127', 127, [32, 34, 37, 38, 42, 44, 45, 50, 51, 53, 57, 58], 'High offset 127°', 'High offset 127°'));
+  PL.addSystem('cup', { id: 'stryker.trident2', brand: 'Stryker', short: 'Trident II', name: { el: 'Stryker Trident II Tritanium (Solidback / Clusterhole 42–66 mm)', en: 'Stryker Trident II Tritanium (Solidback / Clusterhole 42–66 mm)' },
+    sizes: [42, 44, 46, 48, 50, 52, 54, 56, 58, 60, 62, 64, 66], note: { el: 'Ονομαστικό μέγεθος· το κέλυφος είναι ≈ 0,5 mm μεγαλύτερο (π.χ. 52 mm = 52,5 mm). Multihole έως 72 mm.', en: 'Labelled size; the shell is ≈ 0.5 mm larger (e.g. 52 mm = 52.5 mm). Multihole up to 72 mm.' },
+    src: [{ t: 'Stryker · Trident II Tritanium Surgical Protocol (TRITRI-SP-3, © 2022)', url: 'https://az621074-1-cugdarb7eqgsg5g5.a01.azurefd.net/syk-mobile-content-cdn/global-content-system/SYKGCSDOC-2-46747/U2Nvsp-rN0chhVDJe1FHVBhcwuKCRw/TRITRI_SP_3.pdf' }] });
+  // ===================== Zimmer Biomet =====================
+  var SRC_TLC = [{ t: 'Zimmer Biomet · Taperloc Complete Hip System Surgical Technique (0019.4-GLBL-en) — «Offsets and Neck Lengths» tables', url: 'https://www.zimmerbiomet.com/content/dam/zb-corporate/en/education-resources/surgical-techniques/specialties/hip/taperloc-complete-femoral-hip-stem/0019.4-GLBL-en-Taperloc-Complete-ST.pdf' },
+    { t: 'Zimmer Biomet · Taperloc Complete Hip System Design Rationale (1459.1-GLBL-en)', url: 'https://www.zimmerbiomet.com/content/dam/zb-corporate/en/products/specialties/hip/taperloc-complete-femoral-hip-stem/1459.1-GLBL-en%20Taperloc%20Complete%20Hip%20System%20Design%20Rationale-digital.pdf' }];
+  var TLC_HO = [-6, -3, 0, 3, 6, 9, 12], ZB_HEADS = { 28: TLC_HO, 32: TLC_HO, 36: TLC_HO };
+  var TLC_LEN = { 4: 128, 5: 130, 6: 132, 7: 134, 8: 136, 9: 137, 10: 140, 11: 142, 12: 144, 13: 146, 14: 148, 15: 150, 16: 152, 17: 154, 18: 156, 20: 160, 22: 164, 24: 167 };
+  // [size, horizontal offset at −6 … +12, vertical offset at −6 … +12, neck length at STD (0)]
+  var tlc = function (id, short, ccd, varEl, varEn, data) { return stem({ id: 'zb.tlc.' + id, fam: 'zb.tlc', brand: 'Zimmer Biomet', short: 'Taperloc Complete ' + short, name: { el: 'Zimmer Biomet Taperloc Complete', en: 'Zimmer Biomet Taperloc Complete' }, variant: { el: varEl, en: varEn }, ccd: ccd,
+    refHead: 0, heads: ZB_HEADS, headFam: 'Type 1 / 12/14 (−6 … +12)', vLabel: { el: 'Vertical offset', en: 'Vertical offset' }, src: SRC_TLC,
+    note: { el: 'Ο πίνακας δίνει horizontal / vertical offset για head −6 … +12· η διαθεσιμότητα ανά Ø / υλικό κεφαλής κατά τον κατάλογο.', en: 'The table gives horizontal / vertical offset for heads −6 … +12; availability per head Ø / material as per the catalogue.' },
+    rows: data.map(function (q) { return { size: String(q[0]), len: TLC_LEN[q[0]], lenRef: 'overall', SH: null, off: q[1][2], V: q[2][2], neck: q[3], tab: { H: q[1], V: q[2] } }; }) }); };
+  var V1 = [28.8, 30.8, 32.9, 34.9, 37.0, 39.0, 41.1], V2 = [30.8, 32.9, 34.9, 37.0, 39.0, 41.1, 43.1], VX = [23.6, 25.3, 26.9, 28.5, 30.2, 31.8, 33.4];
+  PL.addSystem('stem', tlc('std133', 'STD 133°', 133, 'Standard offset 133°', 'Standard offset 133°', [
+    [4, [31.2, 33.4, 35.6, 37.8, 40.0, 42.2, 44.4], V1, 34.3], [5, [31.7, 33.9, 36.1, 38.3, 40.5, 42.7, 44.9], V1, 34.3], [6, [32.2, 34.4, 36.6, 38.8, 41.0, 43.2, 45.4], V1, 34.3],
+    [7, [32.7, 34.9, 37.1, 39.3, 41.5, 43.7, 45.9], V1, 34.3], [8, [33.2, 35.4, 37.6, 39.8, 42.0, 44.2, 46.4], V1, 34.3], [9, [33.7, 35.9, 38.1, 40.3, 42.5, 44.7, 46.8], V1, 34.3],
+    [10, [34.2, 36.4, 38.6, 40.8, 43.0, 45.2, 47.4], V1, 34.3], [11, [34.7, 36.9, 39.1, 41.3, 43.5, 45.7, 47.9], V1, 34.3], [12, [35.2, 37.4, 39.6, 41.8, 44.0, 46.2, 48.3], V1, 34.3],
+    [13, [35.7, 37.9, 40.1, 42.3, 44.5, 46.7, 48.9], V1, 34.3], [14, [36.2, 38.4, 40.6, 42.8, 45.0, 47.2, 49.4], V1, 34.3], [15, [36.7, 38.9, 41.1, 43.3, 45.5, 47.7, 49.9], V1, 34.3],
+    [16, [37.2, 39.4, 41.6, 43.8, 46.0, 48.2, 50.4], V1, 34.3], [17, [37.7, 39.9, 42.1, 44.3, 46.5, 48.7, 50.9], V1, 34.3], [18, [40.4, 42.6, 44.8, 47.0, 49.2, 51.4, 53.6], V2, 37.3],
+    [20, [41.4, 43.6, 45.8, 48.0, 50.2, 52.4, 54.5], V2, 37.3], [22, [42.4, 44.6, 46.8, 49.0, 51.1, 53.3, 55.5], V2, 37.3], [24, [43.4, 45.6, 47.8, 50.0, 52.2, 54.4, 56.6], V2, 37.3]]));
+  PL.addSystem('stem', tlc('ho133', 'HO 133°', 133, 'High offset 133°', 'High offset 133°', [
+    [5, [39.5, 41.7, 43.9, 46.1, 48.3, 50.5, 52.7], V1, 39.6], [6, [40.0, 42.2, 44.4, 46.6, 48.8, 51.0, 53.2], V1, 39.6], [7, [40.5, 42.7, 44.9, 47.1, 49.3, 51.5, 53.7], V1, 39.6],
+    [8, [41.0, 43.2, 45.4, 47.6, 49.8, 52.0, 54.2], V1, 39.6], [9, [41.5, 43.7, 45.9, 48.1, 50.3, 52.5, 54.7], V1, 39.6], [10, [42.0, 44.2, 46.4, 48.6, 50.8, 53.0, 55.2], V1, 39.6],
+    [11, [42.5, 44.7, 46.9, 49.1, 51.3, 53.5, 55.7], V1, 39.6], [12, [43.0, 45.2, 47.4, 49.6, 51.8, 54.0, 56.2], V1, 39.6], [13, [43.5, 45.7, 47.9, 50.1, 52.3, 54.5, 56.7], V1, 39.6],
+    [14, [44.0, 46.2, 48.4, 50.6, 52.8, 55.0, 57.2], V1, 39.6], [15, [44.5, 46.7, 48.9, 51.1, 53.3, 55.5, 57.7], V1, 39.6], [16, [45.0, 47.2, 49.4, 51.6, 53.8, 56.0, 58.2], V1, 39.6],
+    [17, [45.5, 47.7, 49.9, 52.1, 54.3, 56.5, 58.7], V1, 39.6], [18, [48.2, 50.4, 52.6, 54.8, 57.0, 59.2, 61.4], V2, 42.6], [20, [49.2, 51.4, 53.6, 55.8, 58.0, 60.2, 62.4], V2, 42.6],
+    [22, [50.2, 52.4, 54.6, 56.8, 59.0, 61.2, 63.4], V2, 42.6], [24, [51.2, 53.4, 55.6, 57.8, 60.0, 62.2, 64.4], V2, 42.6]]));
+  PL.addSystem('stem', tlc('xr123', 'XR 123°', 123, 'XR 123° (coxa vara)', 'XR 123° (coxa vara)', [[4, [32.8, 35.3, 37.8, 40.3, 42.8, 45.3, 47.9], VX, 32.3], [5, [33.3, 35.8, 38.3, 40.8, 43.3, 45.8, 48.4], VX, 32.3], [6, [33.8, 36.3, 38.8, 41.3, 43.8, 46.3, 48.9], VX, 32.3], [7, [34.3, 36.8, 39.3, 41.8, 44.3, 46.8, 49.4], VX, 32.3], [8, [34.8, 37.3, 39.8, 42.3, 44.8, 47.3, 49.9], VX, 32.3], [9, [35.3, 37.8, 40.3, 42.8, 45.3, 47.8, 50.4], VX, 32.3], [10, [35.8, 38.3, 40.8, 43.3, 45.8, 48.3, 50.9], VX, 32.3], [11, [36.3, 38.8, 41.3, 43.8, 46.3, 48.8, 51.4], VX, 32.3], [12, [36.8, 39.3, 41.8, 44.3, 46.8, 49.3, 51.9], VX, 32.3], [13, [37.3, 39.8, 42.3, 44.8, 47.3, 49.8, 52.4], VX, 32.3], [14, [37.8, 40.3, 42.8, 45.3, 47.8, 50.3, 52.9], VX, 32.3], [15, [38.3, 40.8, 43.3, 45.8, 48.3, 50.8, 53.4], VX, 32.3], [16, [38.8, 41.3, 43.8, 46.3, 48.8, 51.3, 53.9], VX, 32.3], [17, [39.3, 41.8, 44.3, 46.8, 49.3, 51.8, 54.4], VX, 32.3], [18, [39.8, 42.3, 44.8, 47.3, 49.8, 52.3, 54.9], VX, 32.3]]));
+  PL.addSystem('cup', { id: 'zb.g7', brand: 'Zimmer Biomet', short: 'G7', name: { el: 'Zimmer Biomet G7 (Limited Hole 42–68 mm)', en: 'Zimmer Biomet G7 (Limited Hole 42–68 mm)' },
+    sizes: [42, 44, 46, 48, 50, 52, 54, 56, 58, 60, 62, 64, 66, 68], note: { el: 'Limited Hole 42–68 mm· Multi Hole 42–80 mm.', en: 'Limited Hole 42–68 mm; Multi Hole 42–80 mm.' },
+    src: [{ t: 'Zimmer Biomet · G7 Acetabular System — Specifications / Sizing Options (product page)', url: 'https://www.zimmerbiomet.com/en/products-and-solutions/specialties/hip/g7-acetabular-system.html' }] });
+  // ===================== MicroPort Orthopedics =====================
+  var SRC_GLAD = [{ t: 'MicroPort Orthopedics · Profemur Gladiator Hip Stems Surgical Technique (012605D, DEC 2020) — «General specifications / dimensional chart» and offset / leg length adjustment', url: 'https://wp-us-jam-us.s3.us-east-2.amazonaws.com/large-files/Profemur-Gladiator%C2%AE-Surgical-Technique_012605D-DEC2020.pdf' }];
+  var MP_HO = [-7, -3.5, 0, 3.5, 7, 10.5], MP_HEADS = { 28: MP_HO, 32: MP_HO, 36: MP_HO };
+  var glad = function (id, ccd, short, varEl, varEn, data) { return stem({ id: 'mp.gladiator.' + id, fam: 'mp.gladiator', brand: 'MicroPort Orthopedics', short: 'Gladiator ' + short, name: { el: 'MicroPort Profemur Gladiator (cementless)', en: 'MicroPort Profemur Gladiator (cementless)' }, variant: { el: varEl, en: varEn }, ccd: ccd,
+    refHead: 0, heads: MP_HEADS, headFam: 'X-Short −7 … XX-Long +10.5', vLabel: { el: 'Leg length', en: 'Leg length' }, src: SRC_GLAD,
+    note: { el: 'Neck length adjustment −7 … +10,5 mm (X-Short … XX-Long)· η διαθεσιμότητα ανά Ø κεφαλής κατά τον κατάλογο.', en: 'Neck length adjustment −7 … +10.5 mm (X-Short … XX-Long); availability per head Ø as per the catalogue.' },
+    rows: data.map(function (q) { return { size: String(q[0]), len: q[3], lenB: q[3], lenRef: 'medial', SH: q[4] - q[3], off: q[2], V: q[1], neck: null, tab: { lat: q[4] } }; }) }); };
+  // [size, leg length, neck offset, medial length, lateral length]
+  PL.addSystem('stem', glad('str135', 135, 'Straight 135°', 'Straight 135°', 'Straight 135°', [[1, 35, 40, 107, 125], [2, 35, 41, 117, 135], [3, 36, 42, 122, 140], [4, 36, 43, 127, 145], [5, 36, 43, 132, 150], [6, 36, 44, 137, 155], [7, 37, 45, 142, 160], [8, 37, 46, 147, 165], [9, 37, 47, 152, 170], [10, 37, 48, 157, 175]]));
+  PL.addSystem('stem', glad('var127', 127, 'Varus 127°', 'Varus 8° (127°)', 'Varus 8° (127°)', [[1, 34, 46, 107, 125], [2, 34, 47, 117, 135], [3, 35, 48, 122, 140], [4, 35, 49, 127, 145], [5, 35, 49, 132, 150], [6, 35, 50, 137, 155], [7, 35, 51, 142, 160], [8, 36, 52, 147, 165], [9, 36, 53, 152, 170], [10, 36, 53, 157, 175]]));
+  PL.addSystem('cup', { id: 'mp.dynasty', brand: 'MicroPort Orthopedics', short: 'Dynasty', name: { el: 'MicroPort Dynasty (porous-coated 46–68 mm)', en: 'MicroPort Dynasty (porous-coated 46–68 mm)' },
+    sizes: [46, 48, 50, 52, 54, 56, 58, 60, 62, 64, 66, 68], note: { el: 'Porous-coated 46–68 mm· BioFoam 46–76 mm.', en: 'Porous-coated 46–68 mm; BioFoam 46–76 mm.' },
+    src: [{ t: 'MicroPort Orthopedics · Hip Product Brochure (011082E, DEC 2023) — Dynasty acetabular cup system', url: 'https://wp-us-jam-us.s3.us-east-2.amazonaws.com/large-files/Hip-Product-Brochure_011082E-DEC2023.pdf' }] });
+  // ===================== Medacta (in Greece: IAMEX Medical Products) — cup only (no published per-size stem offset table found) =====================
+  PL.addSystem('cup', { id: 'medacta.versafit-cctrio', brand: 'Medacta', short: 'Versafitcup CC Trio', name: { el: 'Medacta Versafitcup CC Trio (46–64 mm)', en: 'Medacta Versafitcup CC Trio (46–64 mm)' },
+    sizes: [46, 48, 50, 52, 54, 56, 58, 60, 62, 64], note: { el: 'Ελλειπτικό press-fit κέλυφος, ελαφρώς μεγαλύτερο από το ονομαστικό· σχεδιάζεται ως ημισφαίριο ονομαστικής διαμέτρου.', en: 'Elliptical press-fit shell, slightly oversized vs. the nominal size; drawn as a hemisphere of the nominal diameter.' },
+    src: [{ t: 'Medacta · Versafitcup CC Family Surgical Technique (ref. 99.16CC.12 rev. 08) — Implants nomenclature (CC Trio 01.26.45.00xx)', url: 'http://www.rpa.spot.pt/getdoc/7307b84a-060c-4417-8e87-3dbcb003caed/TEC_CIRURGICA_VersafitcupCCTRIO_9916triocc12_rev08.aspx' }] });
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
 <script id="ortho-xray-tha-plan-ui">
@@ -23024,7 +23162,13 @@ window.OrthoQRGen = qrcode; })();
       needStemAx: 'Για το stem χρειάζονται femoral axis (2 σημεία) και lesser trochanter της πλευράς επέμβασης.', needCupFr: 'Για το cup χρειάζονται τα δύο teardrops, πλευρά επέμβασης και κλίμακα.', needBoth: 'Τοποθετήστε cup και stem για το αποτέλεσμα του σχεδίου.', noSol: 'Δεν υπολογίζεται (χρειάζονται LLD pre-op, cup και stem).',
       sel_cup: 'Επιλεγμένο: cup', sel_stem: 'Επιλεγμένο: stem', cvLab: 'Templating THA σε AP pelvis', liveLab: 'Σύνοψη σχεδίου',
       sheet: 'Ισχίο · Templating THA (προεγχειρητικός σχεδιασμός)', patient: 'Ασθενής', planDate: 'Ημερομηνία σχεδίου', by: 'Σχεδιασμός', sign: 'Υπογραφή', close: '✕ Κλείσιμο', doPrint: '🖨 Εκτύπωση', synth: 'DEMO – συνθετική εικόνα', unconf: 'Τα σημεία δεν έχουν επιβεβαιωθεί.', figAll: 'AP pelvis', figHip: 'Ισχίο επέμβασης', calP: 'Βαθμονόμηση', sysT: 'Πρόθεση', cupSys: 'Cup', stemSys: 'Stem',
-      hl: 'Templating', na: '–', demoTag: 'DEMO' },
+      hl: 'Templating', na: '–', demoTag: 'DEMO',
+      sysH: 'Σύστημα προθέσεων', cupSysL: 'Cup', stemSysL: 'Stem', variant: 'Έκδοση', genericOpt: 'Generic (mm)',
+      specH: 'Δημοσιευμένες τιμές κατασκευαστή', specSz: 'Μέγεθος {s}', specLen: 'Μήκος stem', specLenM: 'κάτω από το medial resection', specLenO: 'συνολικό', specLenA: 'συνολικό (A)', specLenLat: 'lateral length',
+      specOff: 'Offset (head {h})', specV: 'κέντρο κεφαλής πάνω από το resection (head {h})', specNeck: 'Neck length (head {h})', specNsa: 'Neck-shaft angle', specHeads: 'Κεφαλές {f}',
+      schH: 'Σχηματικά (όχι επίσημες διαστάσεις)', schW: 'πλάτη stem έσω-έξω (γέμισμα αυλού)', schV: 'ύψος κέντρου κεφαλής (εκτίμηση από το neck length)', schSH: 'ύψος ώμου του stem',
+      mfrNote: 'Μεγέθη, μήκη, offsets, neck-shaft angles και head offsets από δημοσιευμένους πίνακες κατασκευαστή· τα περιγράμματα είναι σχηματικά (παραμετρικά), όχι templates κατασκευαστή. Τα επίσημα templates και η διεγχειρητική εκτίμηση καθορίζουν την τελική επιλογή.',
+      srcH: 'Πηγές (δημοσιευμένα έγγραφα κατασκευαστή)', fitSch: 'Το εύρος μεγεθών από το γέμισμα του αυλού είναι κατά προσέγγιση (σχηματικά πλάτη).' },
     en: { secPlan: '③ Templating', title: 'Hip · THA templating', sub: 'Pre-operative planning on an AP pelvis: cup and stem at true size (mm) after calibration; femoral offset and leg length discrepancy of the plan compared with the contralateral hip.',
       hint: 'Uses the pre-op AP pelvis and the points of ① Pre-op (same study).', noFilm: 'No pre-op AP pelvis opened',
       steps: ['Select a patient (top, «Patient») and the operated side.', 'Upload or paste the pre-op AP pelvis (PNG, JPEG, DICOM), ideally with a calibration ball.', 'Calibrate and place the requested reference points.', 'Place cup and stem, check the values, save and print the plan.'],
@@ -23055,7 +23199,13 @@ window.OrthoQRGen = qrcode; })();
       needStemAx: 'The stem needs the femoral axis (2 points) and the lesser trochanter of the operated side.', needCupFr: 'The cup needs both teardrops, the operated side and a scale.', needBoth: 'Place cup and stem for the plan result.', noSol: 'Not computable (needs pre-op LLD, cup and stem).',
       sel_cup: 'Selected: cup', sel_stem: 'Selected: stem', cvLab: 'THA templating on an AP pelvis', liveLab: 'Plan summary',
       sheet: 'Hip · THA templating (pre-operative plan)', patient: 'Patient', planDate: 'Plan date', by: 'Planned by', sign: 'Signature', close: '✕ Close', doPrint: '🖨 Print', synth: 'DEMO – synthetic image', unconf: 'The points are not confirmed.', figAll: 'AP pelvis', figHip: 'Operated hip', calP: 'Calibration', sysT: 'Prosthesis', cupSys: 'Cup', stemSys: 'Stem',
-      hl: 'Templating', na: '–', demoTag: 'DEMO' }
+      hl: 'Templating', na: '–', demoTag: 'DEMO',
+      sysH: 'Prosthesis system', cupSysL: 'Cup', stemSysL: 'Stem', variant: 'Option', genericOpt: 'Generic (mm)',
+      specH: 'Published manufacturer values', specSz: 'Size {s}', specLen: 'Stem length', specLenM: 'below the medial resection', specLenO: 'overall', specLenA: 'overall (A)', specLenLat: 'lateral length',
+      specOff: 'Offset (head {h})', specV: 'head centre above the resection (head {h})', specNeck: 'Neck length (head {h})', specNsa: 'Neck-shaft angle', specHeads: 'Heads {f}',
+      schH: 'Schematic (not official dimensions)', schW: 'medio-lateral stem widths (canal fill)', schV: 'head-centre height (estimate from the neck length)', schSH: 'stem shoulder height',
+      mfrNote: 'Sizes, lengths, offsets, neck-shaft angles and head offsets from published manufacturer tables; the outlines are schematic (parametric), not manufacturer templates. Official templates and intra-operative assessment govern the final choice.',
+      srcH: 'Sources (published manufacturer documents)', fitSch: 'The size range from the canal fill is approximate (schematic widths).' }
   };
   var t = function (k) { var v = S[lang()][k]; return v != null ? v : S.el[k] != null ? S.el[k] : k; };
   var tL = function (k, L) { var v = S[L][k]; return v != null ? v : k; };
@@ -23081,9 +23231,9 @@ window.OrthoQRGen = qrcode; })();
   function nextPt() { if (st.pick && !getPt(st.pick)) return st.pick; return missing()[0] || null; }
   function afterPlace(k) { var m = { B1: 'B2', B2: 'B3', CAL1: 'CAL2', A1: 'A2', A2: 'A3' }; return m[k] && !getPt(m[k]) ? m[k] : null; }
   // ---------- history (undo) ----------
-  function snap() { return JSON.stringify({ p: st.pts, q: pre().pts, c: st.cup, s: st.stem }); }
+  function snap() { return JSON.stringify({ p: st.pts, q: pre().pts, c: st.cup, s: st.stem, cs: st.cupSys, ss: st.stemSys }); }
   function push() { var s = snap(); if (st.hist[st.hist.length - 1] !== s) st.hist.push(s); if (st.hist.length > 60) st.hist.shift(); }
-  function undo() { var s = st.hist.pop(); if (!s) return false; var o = JSON.parse(s); var qChanged = JSON.stringify(pre().pts) !== JSON.stringify(o.q); st.pts = o.p; pre().pts = o.q; st.cup = o.c; st.stem = o.s; if (qChanged) U().confirmed = null; st.sel = null; rerender(); return true; }
+  function undo() { var s = st.hist.pop(); if (!s) return false; var o = JSON.parse(s); var qChanged = JSON.stringify(pre().pts) !== JSON.stringify(o.q); st.pts = o.p; pre().pts = o.q; st.cup = o.c; st.stem = o.s; if (o.cs) st.cupSys = o.cs; if (o.ss) st.stemSys = o.ss; if (qChanged) U().confirmed = null; st.sel = null; rerender(); return true; }
   // ---------- actions ----------
   function placeCup() { var c = cal(), d = PL.defaultCup(merged(), c, side(), st.cupSys); if (!d) { say(t('needCupFr')); return false; } push(); st.cup = d; st.sel = 'cup'; st.lv = null; st.roi = true; rerender(); return true; }
   function natAbove(r) { var n = r.meas && r.meas[side()], fm = r.fem; if (!n || !n.cor || !fm || fm.sLT == null) return null; var c = PL.mmP(n.cor, r.cal); return fm.sLT - ((c.x - fm.F1.x) * fm.a.x + (c.y - fm.F1.y) * fm.a.y); }
@@ -23092,6 +23242,18 @@ window.OrthoQRGen = qrcode; })();
   function stepCup(d) { if (!st.cup) return; var z = PL.cupSys(st.cupSys).sizes, i = z.indexOf(st.cup.size); i = Math.max(0, Math.min(z.length - 1, i + d)); setCup({ size: z[i] }); }
   function setStem(o) { if (!st.stem) return; push(); Object.assign(st.stem, o); st.stem.osteo = Math.max(-10, Math.min(50, Math.round(st.stem.osteo * 10) / 10)); st.stem.ml = Math.max(-12, Math.min(12, Math.round(st.stem.ml * 10) / 10)); rerender(); }
   function stepStem(d) { if (!st.stem) return; var z = PL.stemSizes(st.stemSys), i = z.indexOf(String(st.stem.size)); i = Math.max(0, Math.min(z.length - 1, i + d)); setStem({ size: z[i] }); }
+  /** Cup system: the planned cup keeps its position; Ø snaps to the nearest size of the new system. */
+  function setCupSys(id) { id = PL.cupSys(id).id; if (id === st.cupSys) return; push(); st.cupSys = id; if (st.cup) st.cup.size = PL.snapCup(st.cup.size, id); rerender(); }
+  /** Stem system / option: keeps position + osteotomy; size kept when it exists, else the canal-fit size, else the same rank; neutral head of the new system. */
+  function setStemSys(id) { id = PL.stemSys(id).id; if (id === st.stemSys) return; push(); var old = st.stemSys, sameFam = PL.famOf(old) === PL.famOf(id); st.stemSys = id;
+    if (st.stem) { var s = st.stem, z = PL.stemSizes(id), zo = PL.stemSizes(old), r = evalNow();
+      if (z.indexOf(String(s.size)) < 0) { var f = r.canal && r.canal.length ? PL.stemFit(r.canal, s.osteo, id) : null, i = zo.indexOf(String(s.size));
+        s.size = f && f.suggested ? f.suggested : z[Math.max(0, Math.min(z.length - 1, Math.round(i / Math.max(1, zo.length - 1) * (z.length - 1))))]; }
+      var ds = PL.headDiams(id); if (ds.indexOf(+s.headD) < 0) s.headD = ds.indexOf(32) >= 0 ? 32 : ds[0];
+      var hs = PL.headOffsets(id, s.headD).map(function (o) { return o.mm; }); if (!sameFam || hs.indexOf(+s.head) < 0) s.head = PL.refHead(id);
+      if (!PL.stemSys(id).generic) s.off = 'std'; s.sys = id; }
+    rerender(); }
+  function setHeadD(d) { if (!st.stem) return; var hs = PL.headOffsets(st.stemSys, d).map(function (o) { return o.mm; }), h = +st.stem.head; setStem({ headD: d, head: hs.indexOf(h) >= 0 ? h : hs.reduce(function (b, x) { return Math.abs(x - h) < Math.abs(b - h) ? x : b; }, hs[0]) }); }
   function lld0() { if (!st.stem) return null; var o = PL.solveLld(input(), 0); if (!o || !isFinite(o.osteo)) { say(t('noSol')); return null; } setStem({ size: o.size, osteo: o.osteo }); return st.stem.osteo; }
   function resetPlan() { push(); st.cup = null; st.stem = null; st.sel = null; rerender(); }
   function say(s) { st.msg = s; var e = $('thpMsg'); if (e) e.textContent = s; }
@@ -23113,6 +23275,37 @@ window.OrthoQRGen = qrcode; })();
     else if (c.source === 'none') h += '<p class="small thpwarn" id="thpNoCal" role="alert">' + esc(t('noCal')) + (st.calMode === 'dicom' && !(v.dicom && v.dicom.spacing) ? ' ' + esc(t('noDicom')) : '') + '</p>';
     void L; return h + '</div>';
   }
+  var gname = function (S, L) { return S.generic ? tL('genericOpt', L || lang()) : S.name[L || lang()]; };
+  function sysHtml() {
+    var L = lang(), cups = PL.cupList(), fams = PL.stemFamilies(), cf = PL.famOf(st.stemSys);
+    var grp = function (list, val) { var by = {}, order = []; list.forEach(function (x) { var b = x.generic ? '' : x.brand; if (!by[b]) { by[b] = []; order.push(b); } by[b].push(x); });
+      return order.map(function (b) { var o = by[b].map(function (x) { return '<option value="' + esc(x.id) + '"' + (x.id === val ? ' selected' : '') + '>' + esc(gname(x)) + '</option>'; }).join(''); return b ? '<optgroup label="' + esc(b) + '">' + o + '</optgroup>' : o; }).join(''); };
+    var h = '<div class="thpblk" id="thpSysBlk"><h3 class="thah3">⚙ ' + esc(t('sysH')) + '</h3><div class="row thpctl"><label class="fld inl small">' + esc(t('cupSysL')) + ' <select id="thpCupSys" aria-label="' + esc(t('sysH') + ' · ' + t('cupSysL')) + '">' +
+      grp(cups, st.cupSys) + '</select></label></div><div class="row thpctl"><label class="fld inl small">' + esc(t('stemSysL')) + ' <select id="thpStemSys" aria-label="' + esc(t('sysH') + ' · ' + t('stemSysL')) + '">' +
+      grp(fams.map(function (f) { return { id: f.fam, generic: f.generic, brand: f.brand, name: f.name }; }), cf) + '</select></label></div>';
+    var fam = fams.filter(function (f) { return f.fam === cf; })[0];
+    if (fam && !fam.generic && fam.variants.length > 1) h += '<div class="row thpctl"><span class="small">' + esc(t('variant')) + '</span><div class="seg thpvarseg" id="thpVarSeg" role="group" aria-label="' + esc(t('variant')) + '">' + fam.variants.map(function (v) { var S = PL.stemSys(v); return '<button data-thpvar="' + esc(v) + '" class="' + (v === st.stemSys ? 'active' : '') + '" aria-pressed="' + (v === st.stemSys) + '">' + esc(S.variant[L]) + '</button>'; }).join('') + '</div></div>';
+    return h + '</div>';
+  }
+  function mfrUsed() { return !PL.cupSys(st.cupSys).generic || !PL.stemSys(st.stemSys).generic; }
+  /** Disclaimer + what is published vs schematic + sources (panel note and print sheet). */
+  function sysNote(L) { L = L || lang(); var C = PL.cupSys(st.cupSys), S = PL.stemSys(st.stemSys);
+    if (!mfrUsed()) return '<p class="small muted thpnote" id="thpNote">' + esc(tL('generic', L)) + ' ' + esc(tL('aid', L)) + '</p>';
+    var sch = []; if (!S.generic) { if (S.sch.W) sch.push(tL('schW', L)); if (S.sch.V) sch.push(tL('schV', L)); if (S.sch.SH) sch.push(tL('schSH', L)); }
+    var src = [], seen = {}; [C, S].forEach(function (X) { if (X.generic || !X.src) return; X.src.forEach(function (q) { if (!seen[q.url]) { seen[q.url] = 1; src.push(q); } }); });
+    var notes = [C.generic ? '' : C.note && C.note[L], S.generic ? '' : S.note && S.note[L]].filter(Boolean);
+    return '<div class="small thpnote" id="thpNote"><p>' + esc(tL('mfrNote', L)) + (S.generic ? '' : ' ' + esc(tL('fitSch', L))) + '</p>' + (C.generic || S.generic ? '<p class="muted">' + esc(tL('generic', L)) + '</p>' : '') +
+      (sch.length ? '<p id="thpSchList"><b>' + esc(tL('schH', L)) + ':</b> ' + esc(sch.join(' · ')) + '</p>' : '') + (notes.length ? '<p class="muted" id="thpSysNotes">' + notes.map(esc).join(' ') + '</p>' : '') +
+      '<details id="thpSrc"><summary>' + esc(tL('srcH', L)) + '</summary><ul>' + src.map(function (q) { return '<li>' + esc(q.t) + ' — <span class="thpsrcurl">' + esc(q.url) + '</span></li>'; }).join('') + '</ul></details><p class="muted">' + esc(tL('aid', L)) + '</p></div>'; }
+  /** Published values of the selected manufacturer stem size (exact, from the source table). */
+  var trim0 = function (v) { return f1(v).replace(/[,.]0$/, ''); };
+  function specRows(x) { var S = PL.stemSys(st.stemSys); if (S.generic || !x) return ''; var q = S.spec[x.size]; if (!q) return ''; var L = lang(), hr = PL.refHead(st.stemSys), hl = (hr > 0 ? '+' : '') + trim0(hr);
+    var len = trim0(q.len) + ' mm (' + (q.lenRef === 'medial' ? t('specLenM') : t('specLenO')) + ')' + (q.tab && q.tab.A ? ' · ' + q.tab.A + ' mm ' + t('specLenA') : '') + (q.tab && q.tab.lat ? ' · ' + q.tab.lat + ' mm ' + t('specLenLat') : '');
+    var h = row('thpSpLen', t('specLen'), len, '') + row('thpSpOff', fmt(t('specOff'), { h: hl }), f1(q.off) + ' mm', '') + row('thpSpNsa', t('specNsa'), q.nsa + '°', '');
+    if (q.V != null) h += row('thpSpV', (S.vLabel ? S.vLabel[L] + ' · ' : '') + fmt(t('specV'), { h: hl }), f1(q.V) + ' mm', '');
+    if (q.neck != null) h += row('thpSpNeck', fmt(t('specNeck'), { h: hl }), f1(q.neck) + ' mm', '');
+    h += row('thpSpHeads', fmt(t('specHeads'), { f: S.headFam }), PL.headDiams(st.stemSys).map(function (d) { return 'Ø' + d + ': ' + PL.headOffsets(st.stemSys, d).map(function (o) { return L === 'el' ? o.id.replace('.', ',') : o.id; }).join(' / '); }).join(' · '), '');
+    return '<tr class="thpspech"><th colspan="3">' + esc(t('specH')) + ' · ' + esc(S.short) + ' · ' + esc(fmt(t('specSz'), { s: x.size })) + '</th></tr>' + h; }
   function cupHtml(r, part) {
     var c = st.cup, z = PL.cupSys(st.cupSys).sizes, h = '<div class="thpblk" id="thpCupBlk"><h3 class="thah3">◐ ' + esc(t('cupH')) + ' <span class="muted small">' + esc(PL.cupSys(st.cupSys).name[lang()]) + '</span></h3><div class="row thpctl">';
     if (part === 'tbl') h = '<div class="thpblk" id="thpCupVals">';
@@ -23124,7 +23317,7 @@ window.OrthoQRGen = qrcode; })();
     var cu = r.cup, ap = r.cal.approx ? '≈' : '', mm = function (x) { return x == null ? '–' : ap + f1(x) + ' mm'; }, smm = function (x) { return x == null ? '–' : ap + sg(x) + ' mm'; };
     if (!cu && !r.ac) return '';
     if (cu || r.ac) { h += '<div class="tblwrap"><table class="tbl shtbl thatbl" id="thpCupTbl"><tr><th>' + esc(t('cupH')) + '</th><th>' + esc(t('value')) + '</th><th>' + esc(t('colRef')) + '</th></tr>';
-      if (cu) h += row('thpCupSz', t('r_sug'), cu.size + ' mm', '') + row('thpCupNb', t('r_nb'), (cu.sug.smaller || '–') + ' / ' + (cu.sug.larger || '–') + ' mm', '');
+      if (cu) h += row('thpCupSz', t('r_sug'), (PL.cupSys(st.cupSys).generic ? '' : PL.cupSys(st.cupSys).short + ' · ') + cu.size + ' mm', '') + row('thpCupNb', t('r_nb'), (cu.sug.smaller || '–') + ' / ' + (cu.sug.larger || '–') + ' mm', '');
       if (r.ac) h += row('thpAc', t('r_ac'), mm(r.ac.diam), '') + row('thpAcSug', t('r_acSug'), r.ac.sug ? r.ac.sug.size + ' mm' : '–', '');
       if (cu) { h += row('thpInc', t('r_inc'), f1(cu.inc) + '°', refTxt('inc'));
         if (cu.cover != null) h += row('thpCov', t('r_cov'), f1(cu.cover) + ' %', '') + row('thpUnc', t('r_unc'), mm(cu.uncov), '');
@@ -23135,23 +23328,23 @@ window.OrthoQRGen = qrcode; })();
     return h + '</div>';
   }
   function stemHtml(r, part) {
-    var s = st.stem, z = PL.stemSizes(st.stemSys), ok = r.fem && r.fem.sLT != null, h = '<div class="thpblk" id="thpStemBlk"><h3 class="thah3">▮ ' + esc(t('stemH')) + ' <span class="muted small">' + esc(PL.stemSys(st.stemSys).name[lang()]) + '</span></h3><div class="row thpctl">';
+    var s = st.stem, z = PL.stemSizes(st.stemSys), ok = r.fem && r.fem.sLT != null, h = '<div class="thpblk" id="thpStemBlk"><h3 class="thah3">▮ ' + esc(t('stemH')) + ' <span class="muted small">' + esc(PL.stemSys(st.stemSys).generic ? PL.stemSys(st.stemSys).name[lang()] : PL.stemSys(st.stemSys).name[lang()] + ' · ' + PL.stemSys(st.stemSys).variant[lang()]) + '</span></h3><div class="row thpctl">';
     if (part === 'tbl') h = '<div class="thpblk" id="thpStemVals">';
     else {
     h += '<button id="thpStemPlace" class="small' + (s ? '' : ' primary') + '"' + (ok && r.scaled ? '' : ' disabled') + '>' + esc(t('stemPlace')) + '</button>' + (s ? '<button id="thpLld0" class="small">' + esc(t('lld0')) + '</button>' : '') + '</div>';
     if (!ok && side()) h += '<p class="small muted" id="thpNeedAx">' + esc(t('needStemAx')) + '</p>';
-    if (s) { var hd = PL.SYS.heads;
+    if (s) { var gen = PL.stemSys(st.stemSys).generic, hoff = PL.headOffsets(st.stemSys, s.headD), hdi = PL.headDiams(st.stemSys);
       h += '<div class="row thpctl"><span class="small">' + esc(t('stemSize')) + '</span><button class="small" id="thpStemM" aria-label="' + esc(t('smaller')) + '">−</button><select id="thpStemSize" aria-label="' + esc(t('stemSize')) + '">' + z.map(function (x) { return '<option value="' + x + '"' + (x === String(s.size) ? ' selected' : '') + '>' + x + '</option>'; }).join('') + '</select><button class="small" id="thpStemP" aria-label="' + esc(t('larger')) + '">＋</button>' +
-        '</div><div class="row thpctl"><span class="small">' + esc(t('off')) + '</span><div class="seg" role="group" aria-label="' + esc(t('off')) + '">' + ['std', 'high'].map(function (k) { return '<button data-thpoff="' + k + '" class="' + (s.off === k ? 'active' : '') + '" aria-pressed="' + (s.off === k) + '">' + esc(t('off_' + k)) + '</button>'; }).join('') + '</div></div>' +
-        '<div class="row thpctl"><span class="small">' + esc(t('head')) + '</span><div class="seg" role="group" aria-label="' + esc(t('head')) + '">' + hd.offsets.map(function (o) { return '<button data-thphead="' + o.mm + '" class="' + (+s.head === o.mm ? 'active' : '') + '" aria-pressed="' + (+s.head === o.mm) + '">' + o.id + ' ' + esc(sg(o.mm).replace('+0,0', '0').replace('+0.0', '0')) + '</button>'; }).join('') + '</div>' +
-        '<label class="fld inl small">' + esc(t('headD')) + ' <select id="thpHeadD">' + hd.diam.map(function (d) { return '<option value="' + d + '"' + (d === +s.headD ? ' selected' : '') + '>' + d + ' mm</option>'; }).join('') + '</select></label></div>' +
+        '</div>' + (gen ? '<div class="row thpctl"><span class="small">' + esc(t('off')) + '</span><div class="seg" role="group" aria-label="' + esc(t('off')) + '">' + ['std', 'high'].map(function (k) { return '<button data-thpoff="' + k + '" class="' + (s.off === k ? 'active' : '') + '" aria-pressed="' + (s.off === k) + '">' + esc(t('off_' + k)) + '</button>'; }).join('') + '</div></div>' : '') +
+        '<div class="row thpctl"><span class="small">' + esc(t('head')) + '</span><div class="seg" role="group" aria-label="' + esc(t('head')) + '">' + hoff.map(function (o) { return '<button data-thphead="' + o.mm + '" class="' + (+s.head === o.mm ? 'active' : '') + '" aria-pressed="' + (+s.head === o.mm) + '">' + (gen ? o.id + ' ' + esc(sg(o.mm).replace('+0,0', '0').replace('+0.0', '0')) : esc(lang() === 'el' ? o.id.replace('.', ',') : o.id)) + '</button>'; }).join('') + '</div>' +
+        '<label class="fld inl small">' + esc(t('headD')) + ' <select id="thpHeadD">' + hdi.map(function (d) { return '<option value="' + d + '"' + (d === +s.headD ? ' selected' : '') + '>' + d + ' mm</option>'; }).join('') + '</select></label></div>' +
         '<div class="row thpctl"><label class="fld inl small">' + esc(t('osteo')) + ' <input type="number" id="thpOsteo" min="-10" max="50" step="0.5" value="' + s.osteo + '"></label><label class="fld inl small">' + esc(t('ml')) + ' <input type="number" id="thpMl" min="-12" max="12" step="0.5" value="' + s.ml + '"></label></div>'; }
     return h + '</div>'; }
     if (!r.fit && !r.stem) return '';
     var ap = r.cal.approx ? '≈' : '', mm = function (x) { return x == null ? '–' : ap + f1(x) + ' mm'; };
     if (r.fit || r.stem) { h += '<div class="tblwrap"><table class="tbl shtbl thatbl" id="thpStemTbl"><tr><th>' + esc(t('stemH')) + '</th><th>' + esc(t('value')) + '</th><th>' + esc(t('colRef')) + '</th></tr>';
       if (r.fit) h += row('thpSSug', t('r_ssug'), r.fit.suggested || t('below'), '') + row('thpSRange', t('r_srange'), r.fit.lo ? (r.fit.lo === r.fit.hi ? r.fit.lo : r.fit.lo + '–' + r.fit.hi) : '–', '');
-      if (r.stem) { var x = r.stem; h += row('thpSSel', t('r_ssel'), x.size + ' · ' + t('off_' + x.off) + ' · ' + t('head') + ' ' + sg(x.head) + ' · Ø ' + x.headD + ' mm', PL.inFit(r.fit, x.size, st.stemSys) === false ? '⚠ ' + t('outFit') : '') + row('thpOst', t('r_osteo'), mm(x.osteo), '') + row('thpHeadLT', t('r_headLT'), mm(x.natHeadAboveLT) + ' / ' + mm(x.headAboveLT), '') + row('thpFo', t('r_fo'), mm(x.fo), refTxt('fo')); }
+      if (r.stem) { var x = r.stem, SG = PL.stemSys(st.stemSys); h += row('thpSSel', t('r_ssel'), (SG.generic ? x.size + ' · ' + t('off_' + x.off) : SG.short + ' · ' + x.size) + ' · ' + t('head') + ' ' + sg(x.head) + ' · Ø ' + x.headD + ' mm', PL.inFit(r.fit, x.size, st.stemSys) === false ? '⚠ ' + t('outFit') : '') + row('thpOst', t('r_osteo'), mm(x.osteo), '') + row('thpHeadLT', t('r_headLT'), mm(x.natHeadAboveLT) + ' / ' + mm(x.headAboveLT), '') + row('thpFo', t('r_fo'), mm(x.fo), refTxt('fo')) + specRows(x); }
       h += '</table></div>';
       if (r.canal.length) { var sel = r.stem && r.stem.fill ? r.stem.fill : r.fit && r.fit.suggested ? r.fit.rows.filter(function (q) { return q.size === r.fit.suggested; })[0] : null;
         h += '<div class="tblwrap"><table class="tbl shtbl thpcanal" id="thpCanal"><tr><th>' + esc(t('lvl')) + '</th><th>' + esc(t('canalW')) + '</th><th>' + esc(t('stemW')) + (sel ? ' ' + esc(sel.size) : '') + '</th><th>' + esc(t('fill')) + '</th></tr>' +
@@ -23169,7 +23362,7 @@ window.OrthoQRGen = qrcode; })();
       tr('thpRDFo', 'dFo', smm(p.foNat != null && p.foCt != null ? p.foNat - p.foCt : null), smm(p.dFoCt), refTxt('dOff')) + tr('thpRDGo', 'dGo', smm(p.goNat != null && p.goCt != null ? p.goNat - p.goCt : null), smm(p.dGoCt), refTxt('dOff')) +
       tr('thpRGoR', 'goR', p.goNat != null && p.goCt ? f1(p.goNat / p.goCt * 100, L) + ' %' : '–', p.goRestore != null ? f1(p.goRestore, L) + ' %' : '–', '') + '</table></div>';
   }
-  function liveTxt(r) { var a = []; if (r.cup) a.push('Cup ' + r.cup.size + ' mm, ' + f1(r.cup.inc) + '°'); if (r.stem) a.push('Stem ' + r.stem.size + ' ' + t('off_' + r.stem.off) + ', head ' + sg(r.stem.head)); if (r.pred) a.push('LLD ' + sg(r.pred.lldPost) + ' mm, ΔGO ' + sg(r.pred.dGoCt) + ' mm'); return a.join(' · '); }
+  function liveTxt(r) { var a = []; if (r.cup) a.push('Cup ' + (PL.cupSys(st.cupSys).generic ? '' : PL.cupSys(st.cupSys).short + ' ') + r.cup.size + ' mm, ' + f1(r.cup.inc) + '°'); if (r.stem) a.push('Stem ' + (PL.stemSys(st.stemSys).generic ? r.stem.size + ' ' + t('off_' + r.stem.off) : PL.stemSys(st.stemSys).short + ' ' + r.stem.size) + ', head ' + sg(r.stem.head)); if (r.pred) a.push('LLD ' + sg(r.pred.lldPost) + ' mm, ΔGO ' + sg(r.pred.dGoCt) + ' mm'); return a.join(' · '); }
   /** Section ③ body (editor + panel), called by the host renderNow. */
   function html() {
     syncFilm(); var v = pre(), P = pid(), u = U(), r = evalNow();
@@ -23186,7 +23379,7 @@ window.OrthoQRGen = qrcode; })();
       '<p class="muted small">' + esc(t('help')) + '</p><p class="muted small" id="thpKeys">' + esc(t('keys')) + '</p>' + calHtml(r) + '</div>';
     var act = '<div class="row xhact">' + (u.confirmed ? '<span class="xhok small" id="thpConfd">✔ ' + esc(t('conf')) + '</span>' : '<button id="thpConfirm" class="primary">' + esc(t('confirm')) + '</button>') + '<button id="thpSave"' + (P ? '' : ' disabled') + '>' + esc(t('save')) + '</button><button id="thpPrint"' + (r.ok ? '' : ' disabled') + '>' + esc(t('print')) + '</button></div>' +
       (!u.confirmed ? '<p class="small xhwarn" id="thpNotConf">' + esc(t('notConf')) + '</p>' : '') + '<p class="small" id="thpMsg" role="status">' + esc(st.msg || u.msg || '') + '</p>';
-    var panel = '<div class="card xhpanel" id="thpPanel">' + sideHtml() + cupHtml(r, 'ctl') + stemHtml(r, 'ctl') + '<div id="thpVals">' + resHtml(r) + cupHtml(r, 'tbl') + stemHtml(r, 'tbl') + '</div>' + act + '<p class="small muted thpnote" id="thpNote">' + esc(t('generic')) + ' ' + esc(t('aid')) + '</p></div>';
+    var panel = '<div class="card xhpanel" id="thpPanel">' + sideHtml() + sysHtml() + cupHtml(r, 'ctl') + stemHtml(r, 'ctl') + '<div id="thpVals">' + resHtml(r) + cupHtml(r, 'tbl') + stemHtml(r, 'tbl') + '</div>' + act + sysNote() + '</div>';
     return '<div class="xptsgrid thpgrid"><div>' + editor + '</div>' + panel + '</div>';
   }
   function sideHtml() { var v = pre(); return '<div class="row ptsform"><span class="small">' + esc(t('side')) + '</span><div class="seg" id="thpSideSeg" role="group" aria-label="' + esc(t('side')) + '">' + ['R', 'L'].map(function (k) { return '<button data-thpside="' + k + '" class="' + (k === side() ? 'active' : '') + '" aria-pressed="' + (k === side()) + '">' + esc(t(k)) + '</button>'; }).join('') + '</div>' +
@@ -23207,7 +23400,10 @@ window.OrthoQRGen = qrcode; })();
     on('thpStemPlace', placeStem); on('thpLld0', lld0); on('thpStemM', function () { stepStem(-1); }); on('thpStemP', function () { stepStem(1); }); if ($('thpStemSize')) $('thpStemSize').onchange = function () { setStem({ size: this.value }); };
     document.querySelectorAll('[data-thpoff]').forEach(function (b) { b.onclick = function () { setStem({ off: b.dataset.thpoff }); }; });
     document.querySelectorAll('[data-thphead]').forEach(function (b) { b.onclick = function () { setStem({ head: +b.dataset.thphead }); }; });
-    if ($('thpHeadD')) $('thpHeadD').onchange = function () { setStem({ headD: +this.value }); };
+    if ($('thpHeadD')) $('thpHeadD').onchange = function () { setHeadD(+this.value); };
+    if ($('thpCupSys')) $('thpCupSys').onchange = function () { setCupSys(this.value); };
+    if ($('thpStemSys')) $('thpStemSys').onchange = function () { var v = this.value, f = PL.stemFamilies().filter(function (q) { return q.fam === v; })[0]; if (f) setStemSys(f.variants[0]); };
+    document.querySelectorAll('[data-thpvar]').forEach(function (b) { b.onclick = function () { setStemSys(b.dataset.thpvar); }; });
     numIn('thpOsteo', function (x) { setStem({ osteo: x }); }); numIn('thpMl', function (x) { setStem({ ml: x }); });
     on('thpUndo', undo); on('thpReset', resetPlan); on('thpDel', function () { var k = st.sel; push(); setPt(k, null); st.sel = null; st.pick = k; rerender(); });
     on('thpConfirm', function () { if (H().confirm()) st.msg = ''; }); on('thpSave', function () { st.msg = ''; var rec = H().save(); if (!rec) { var m = U().msg; say(m); } }); on('thpPrint', openSheet);
@@ -23259,7 +23455,7 @@ window.OrthoQRGen = qrcode; })();
       poly(sgm.outline, COL.stem, on2 ? 3 : 2.2, 'rgba(56,189,248,.16)', [], true);
       var HC = M(sgm.head); g.save(); g.strokeStyle = COL.stem; g.lineWidth = 2; g.beginPath(); g.arc(HC.x, HC.y, sgm.headR / c.mmPerPx * vw.s, 0, 7); g.stroke(); g.restore(); cross(HC, COL.stem, 7);
       L(M(sgm.cut[0]), M(sgm.cut[1]), COL.cut, 2.2, [7, 4]); lab(M(sgm.cut[1]), (lang() === 'en' ? 'Osteotomy ' : 'Osteotomy ') + ap + f1(sgm.osteo) + ' mm', COL.cut, 6, -6, 12);
-      var tip = M(sgm.axisTip); var hid = (PL.SYS.heads.offsets.filter(function (o) { return o.mm === +st.stem.head; })[0] || {}).id || sg(st.stem.head); lab(tip, 'Stem ' + st.stem.size + ' · ' + (st.stem.off === 'high' ? 'HO' : 'STD') + ' · ' + hid + ' · Ø' + st.stem.headD, COL.stem, 8, 0); }
+      var tip = M(sgm.axisTip); var SG = PL.stemSys(st.stemSys), hid = (PL.headOffsets(st.stemSys, st.stem.headD).filter(function (o) { return o.mm === +st.stem.head; })[0] || {}).id || sg(st.stem.head); lab(tip, (SG.generic ? 'Stem ' + st.stem.size + ' · ' + (st.stem.off === 'high' ? 'HO' : 'STD') : SG.short + ' · ' + st.stem.size) + ' · ' + hid + ' · Ø' + st.stem.headD, COL.stem, 8, 0); }
     if (r.pred && r.pred.lldPost != null) { // result box, bottom-left (keeps the hip itself free of text)
       var s5 = 'LLD → ' + ap + sg(r.pred.lldPost) + ' mm' + (r.pred.dGoCt != null ? ' · ΔGO ' + ap + sg(r.pred.dGoCt) + ' mm' : ''); g.save(); g.font = '700 12px system-ui,sans-serif'; var w5 = g.measureText(s5).width + 14; g.fillStyle = 'rgba(15,23,42,.82)'; g.fillRect(6, h - 28, w5, 22); g.fillStyle = '#fff'; g.fillText(s5, 13, h - 12); g.restore(); }
     if (p.CAL1 && p.CAL2) L(P(p.CAL1), P(p.CAL2), COL.CAL, 2);
@@ -23344,12 +23540,13 @@ window.OrthoQRGen = qrcode; })();
     if (!st.cup && !st.stem && !Object.keys(st.pts).length) return null; var r = evalNow(), u = (API() && API().currentUser && API().currentUser()) || {}, o = {};
     Object.keys(st.pts).forEach(function (k) { if (st.pts[k]) o[k] = { x: r2(st.pts[k].x), y: r2(st.pts[k].y) }; });
     return { v: 1, version: PL.VERSION, date: today(), filmDate: pre().date, by: u.email ? { email: u.email, name: u.name } : null, side: side(), cal: { mode: st.calMode, mag: st.mag, source: r.cal.source, mmPerPx: r.cal.mmPerPx, ballMm: pre().ballMm },
-      pts: o, optA: !!st.optA, cup: st.cup ? { sys: st.cupSys, x: r2(st.cup.x), y: r2(st.cup.y), size: st.cup.size, inc: st.cup.inc } : null, stem: st.stem ? Object.assign({ sys: st.stemSys }, st.stem) : null, result: PL.summary(r), generic: true };
+      pts: o, optA: !!st.optA, cup: st.cup ? { sys: st.cupSys, x: r2(st.cup.x), y: r2(st.cup.y), size: st.cup.size, inc: st.cup.inc } : null, stem: st.stem ? Object.assign({}, st.stem, { sys: st.stemSys }) : null, result: PL.summary(r), generic: !mfrUsed(), systems: { cup: st.cupSys, stem: st.stemSys } };
   }
   function fromRec(q) { st = st0(); st.filmId = pre().filmId; if (!q) return; st.pts = JSON.parse(JSON.stringify(q.pts || {})); st.optA = !!q.optA; if (q.cal) { st.calMode = q.cal.mode || 'auto'; if (q.cal.mag) st.mag = q.cal.mag; }
-    if (q.cup) { st.cup = { x: q.cup.x, y: q.cup.y, size: q.cup.size, inc: q.cup.inc }; st.cupSys = q.cup.sys || 'generic'; } if (q.stem) { st.stem = JSON.parse(JSON.stringify(q.stem)); st.stemSys = q.stem.sys || 'generic'; delete st.stem.sys; } }
+    if (q.cup) { st.cup = { x: q.cup.x, y: q.cup.y, size: q.cup.size, inc: q.cup.inc }; st.cupSys = PL.cupSys(q.cup.sys).id; } if (q.stem) { st.stem = JSON.parse(JSON.stringify(q.stem)); st.stemSys = PL.stemSys(q.stem.sys).id; delete st.stem.sys; }
+    if (q.systems) { if (!q.cup && q.systems.cup) st.cupSys = PL.cupSys(q.systems.cup).id; if (!q.stem && q.systems.stem) st.stemSys = PL.stemSys(q.systems.stem).id; } }
   function headline(pl, L) { L = L || lang(); var r = pl && pl.result; if (!r) return ''; var ap = r.approx ? '≈' : '';
-    return tL('hl', L) + ': ' + [r.cup ? 'cup ' + r.cup + ' mm' : '', r.stem ? 'stem ' + r.stem + (r.stemLo && r.stemHi ? ' (' + (r.stemLo === r.stemHi ? r.stemLo : r.stemLo + '–' + r.stemHi) + ')' : '') : '', r.lldPost != null ? 'LLD → ' + ap + sg(r.lldPost, L) + ' mm' : ''].filter(Boolean).join(' · '); }
+    return tL('hl', L) + ': ' + [r.cup ? 'cup ' + (r.cupSys && r.cupSys !== 'generic' ? PL.sysShort('cup', r.cupSys) + ' ' : '') + r.cup + ' mm' : '', r.stem ? 'stem ' + (r.stemSys && r.stemSys !== 'generic' ? PL.sysShort('stem', r.stemSys) + ' ' : '') + r.stem + (r.stemLo && r.stemHi ? ' (' + (r.stemLo === r.stemHi ? r.stemLo : r.stemLo + '–' + r.stemHi) + ')' : '') : '', r.lldPost != null ? 'LLD → ' + ap + sg(r.lldPost, L) + ' mm' : ''].filter(Boolean).join(' · '); }
   // ---------- A4 plan sheet ----------
   function closeSheet() { document.body.classList.remove('thp-print'); var r = $('thpReport'); if (r) r.remove(); }
   function sheetImage(roi) { var v = pre(); if (!v.img) return ''; var cv = document.createElement('canvas'), w = roi ? 380 : 520, h = roi ? 440 : 380; cv.width = w * 2; cv.height = h * 2; var g = cv.getContext('2d'); g.scale(2, 2);
@@ -23363,10 +23560,10 @@ window.OrthoQRGen = qrcode; })();
     d.innerHTML = '<div class="xcr-bar noprint"><button id="thpPrClose">' + esc(t('close')) + '</button><button id="thpPrDo" class="primary">' + esc(t('doPrint')) + '</button></div><div class="htor-page">' +
       '<div class="htor-head"><div><h1>🦿 ' + esc(t('sheet')) + '</h1><div class="small">OrthoThessaly · AP pelvis</div></div><div class="htor-meta">' + esc(t('patient')) + ': <b>' + esc(P || '—') + '</b>' + (name ? ' · ' + esc(name) : '') + '<br>' + esc(t('side')) + ': <b>' + esc(side() ? t(side()) : '—') + '</b><br>' + esc(t('date')) + ': ' + esc(pre().date) + ' · ' + esc(t('planDate')) + ': ' + esc(today()) + (u.name ? '<br>' + esc(t('by')) + ': ' + esc(u.name) : '') + '</div></div>' +
       (pre().demo ? '<p class="htor-demo">' + esc(t('synth')) + '</p>' : '') + (!U().confirmed ? '<p class="htor-demo">' + esc(t('unconf')) + '</p>' : '') +
-      '<p class="small" id="thpPrCal"><b>' + esc(t('calP')) + ':</b> ' + calLine + '</p>' + (warn ? '<p class="thp-prwarn" id="thpPrWarn">' + esc(warn) + '</p>' : '') +
+      '<p class="small" id="thpPrCal"><b>' + esc(t('calP')) + ':</b> ' + calLine + '</p>' + '<p class="small" id="thpPrSys"><b>' + esc(t('sysT')) + ':</b> ' + esc(t('cupSys')) + ': ' + esc(gname(PL.cupSys(st.cupSys), L)) + ' · ' + esc(t('stemSys')) + ': ' + esc(PL.stemSys(st.stemSys).generic ? gname(PL.stemSys(st.stemSys), L) : PL.stemSys(st.stemSys).name[L] + ' · ' + PL.stemSys(st.stemSys).variant[L]) + '</p>' + (warn ? '<p class="thp-prwarn" id="thpPrWarn">' + esc(warn) + '</p>' : '') +
       '<div class="thar-figs thp-figs"><figure><img src="' + sheetImage(false) + '" alt="' + esc(t('figAll')) + '"><figcaption class="small muted">' + esc(t('figAll')) + '</figcaption></figure><figure><img src="' + sheetImage(true) + '" alt="' + esc(t('figHip')) + '"><figcaption class="small muted">' + esc(t('figHip')) + '</figcaption></figure></div>' +
       '<div class="thp-prcols"><div>' + resHtml(r, L) + '</div><div>' + prTbl(cupHtml(r, 'tbl')) + prTbl(stemHtml(r, 'tbl')) + '</div></div>' +
-      '<div class="htor-foot"><p>' + esc(t('sign')) + ': ______________________ </p><p>' + esc(t('generic')) + ' ' + esc(t('aid')) + ' ' + esc(t('fillDef')) + '</p></div></div>';
+      '<div class="htor-foot"><p>' + esc(t('sign')) + ': ______________________ </p>' + prTbl(sysNote(L)).replace('<details', '<details open') + '<p>' + esc(t('fillDef')) + '</p></div></div>';
     document.body.appendChild(d); document.body.classList.add('thp-print'); $('thpPrClose').onclick = closeSheet; $('thpPrDo').onclick = function () { window.print(); };
     if (A && A.audit) A.audit('tha-plan-print', (P || '-') + ' ' + side() + ' ' + headline({ result: PL.summary(r) }, 'en')); return d;
   }
