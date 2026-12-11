@@ -1336,6 +1336,9 @@ body.thp-print .htoreport{display:block;position:fixed;inset:0;z-index:100000;ov
 .thpnote details { margin: .3em 0; }
 .thpnote ul { margin: .2em 0 .2em 1.1em; padding: 0; }
 .thpsrcurl { word-break: break-all; opacity: .8; }
+/* ✨ automatic landmark placement */
+.thpautorow{gap:6px;flex-wrap:wrap;margin:2px 0 4px}
+.thpauto{background:#f5f3ff;border:1px solid #c4b5fd;color:#3b0764;border-radius:8px;padding:7px 10px;margin:4px 0;line-height:1.45}
 /* ===== 🧠 Quiz (doctors only) – mobile-first ===== */
 #tab-quiz h2{margin:0;font-size:1.25rem;color:var(--brand)}
 .qzbar,.qzrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.qzsp{flex:1}
@@ -22325,7 +22328,7 @@ window.OrthoQRGen = qrcode; })();
         var lb = out.ltb[sd]; if (Math.hypot(q.x - lb.x, q.y - lb.y) < 7 * k) v = Math.max(v, 165);
       });
       if (cup) { var dx2 = q.x - cup.c.x, dy2 = q.y - cup.c.y, rc = Math.hypot(dx2, dy2), side2 = dx2 * cup.n.x + dy2 * cup.n.y; if (rc < cup.R && rc > cup.R - 4 * k && side2 < 0) v = 250; var a1 = dx2 * cup.u.x + dy2 * cup.u.y, b1 = side2; if (cup.S > 1 && Math.abs(a1 * a1 / (cup.R * cup.R) + b1 * b1 / (cup.S * cup.S) - 1) < 0.06) v = 230; }
-      if (Math.abs(Math.hypot(x - ball.x, y - ball.y) - ball.r) < 3) v = 250; else if (Math.hypot(x - ball.x, y - ball.y) < ball.r) v = 200;
+      var dB = Math.hypot(x - ball.x, y - ball.y); if (dB < ball.r) v = dB > ball.r - 3 ? 250 : 200; // sphere of exactly Ø ballMm (bright rim inside the outline)
       data[y * W + x] = Math.max(0, Math.min(255, Math.round(v + (rnd() - 0.5) * 2 * o.noise)));
     }
     if (th) Object.keys(P).forEach(function (kk) { P[kk] = rot(P[kk]); });
@@ -22338,7 +22341,7 @@ window.OrthoQRGen = qrcode; })();
 <script id="ortho-xray-tha-ui">
 // ===== OrthoThessaly · 🦿 Hip / THA sub-tab (X-rays section): LLD, femoral / acetabular / global offset, cup inclination + anteversion, pre-op vs post-op =====
 // Two AP pelvis films of the same patient: ① pre-op and ② post-op. Each: PNG / JPEG / DICOM, paste (Ctrl+V / 📋) or drag & drop. Scale: DICOM pixel
-// spacing (≈, detector plane), 📏 ruler, calibration ball or a prosthetic head of known Ø. The doctor places every point (no automatic detection);
+// spacing (≈, detector plane), 📏 ruler, calibration ball or a prosthetic head of known Ø. The doctor places every point here (no automatic detection in ① / ②; ③ Templating has a local ✨ automatic placement, xray-tha-auto.js);
 // points are draggable, values update live. Saved as its own X-ray study of the selected patient (kind 'tha' → xray_studies.extra); images stay on
 // this device only (IndexedDB, never uploaded). A4 print sheet + Excel (this patient). Doctor-only (portal: nothing). Values + reference ranges only.
 (function () {
@@ -22999,6 +23002,354 @@ window.OrthoQRGen = qrcode; })();
     evaluate: evaluate, solveOsteo: solveOsteo, solveLld: solveLld, inFit: inFit, defaultCup: defaultCup, defaultStem: defaultStem, guides: guides, inRef: inRef, summary: summary, mmP: mmP, pxP: pxP, synthHalf: synthHalf, synthTemplate: synthTemplate };
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
+<script id="ortho-xray-tha-auto">
+// ===== OrthoThessaly · 🦿 THA automatic landmark PROPOSAL on a pre-op AP pelvis (pure; classical image analysis, no trained model, no network; unit-tested in Node) =====
+// Runs entirely on the pixels already in the browser (or in Node for tests). Nothing is uploaded. Every point is a proposal with a confidence 0–1 that the
+// doctor reviews / drags; nothing is confirmed automatically.
+// Pipeline (image px, y down; viewer's left = patient's RIGHT, the standard AP orientation):
+//   1. grey + robust percentile stretch → working copy (≤ 720 px) → Gaussian blur → Sobel → thin edges (non-maximum suppression)
+//   2. femoral heads: gradient circular Hough (votes along the gradient, bright inside) → radius by ANGULAR COVERAGE of matching edges (robust to the bright
+//      sourcil just outside the head) → anatomical pairing (one per side, similar radius / height, 5–11 radii apart) → full-res ray edges + robust circle fit
+//   3. calibration sphere: same Hough in a smaller radius band; accepted only for an (almost) complete bright, uniform disc with an edge all round, away from
+//      the femoral heads → otherwise none (no fake ball; DICOM spacing / manual ball handle the scale)
+//   4. teardrops: vertical bright-ridge map in an anatomical window infero-medial to each head → connected component → lowest point → sub-pixel edge
+//   5. femoral shafts: per-row outer cortical band (rising + falling edge pair of plausible width, tracked) → robust line = anatomical axis (F1 / F2)
+//   6. lesser trochanters: medial outer bone contour along the axis → most distal local maximum (medial bump) above the shaft
+//   7. lateral acetabular margin (AR): bright subchondral ridge (sourcil) concentric to the head, followed from the roof laterally until it ends
+//   8. endosteal canal edges at LT, +20 and +80 mm (along the axis): profiles ⊥ to the axis, inner gradient of each cortex (canal → cortex), candidate edges
+//      combined across the 3 levels with a tapering constraint (LT ≥ +20 ≥ +80 mm) and centring; sub-pixel by parabolic interpolation
+// Scale for the 3 canal levels: given calibration (ball / DICOM) → detected sphere → estimate from the head diameter (flagged 'est').
+(function (root) {
+  'use strict';
+  var VERSION = 'thaauto-1.0', D = 180 / Math.PI, HEAD_MM = 48;
+  var okP = function (p) { return !!p && isFinite(p.x) && isFinite(p.y); };
+  var clamp = function (v, a, b) { return v < a ? a : v > b ? b : v; };
+  var median = function (a) { if (!a.length) return 0; var b = a.slice().sort(function (p, q) { return p - q; }), m = b.length >> 1; return b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2; };
+  var quant = function (a, q) { if (!a.length) return 0; var b = a.slice().sort(function (p, r) { return p - r; }); return b[Math.min(b.length - 1, Math.max(0, Math.floor(q * (b.length - 1))))]; };
+  // ---------- image ----------
+  /** input: { W, H, data: grey Uint8 (W·H) } or { W, H, rgba: Uint8 (4·W·H) } → { W, H, g, lo, hi, at(x, y) (normalised, bilinear) } */
+  function image(input) {
+    var W = input.W, H = input.H, g = input.data, i;
+    if (!g && input.rgba) { var c = input.rgba; g = new Uint8Array(W * H); for (i = 0; i < W * H; i++) g[i] = (c[4 * i] * 77 + c[4 * i + 1] * 150 + c[4 * i + 2] * 29) >> 8; }
+    var hst = new Uint32Array(256), st = Math.max(1, Math.floor(W * H / 400000)); var n = 0; for (i = 0; i < W * H; i += st) { hst[g[i]]++; n++; }
+    var pc = function (p) { var t = p * n, a = 0; for (var k = 0; k < 256; k++) { a += hst[k]; if (a >= t) return k; } return 255; };
+    var lo = pc(0.005), hi = pc(0.995); if (hi - lo < 8) { lo = 0; hi = 255; } var sc = 1 / (hi - lo);
+    var at = function (x, y) { if (x < 0) x = 0; else if (x > W - 1.001) x = W - 1.001; if (y < 0) y = 0; else if (y > H - 1.001) y = H - 1.001; var x0 = x | 0, y0 = y | 0, fx = x - x0, fy = y - y0, j = y0 * W + x0;
+      return ((g[j] * (1 - fx) + g[j + 1] * fx) * (1 - fy) + (g[j + W] * (1 - fx) + g[j + W + 1] * fx) * fy - lo) * sc; };
+    return { W: W, H: H, g: g, lo: lo, hi: hi, at: at };
+  }
+  /** profile along p0 + t·u for t = t0 … t1 (step 1 px), averaged over ±hw px along the normal → Float64Array */
+  function prof(im, p0, u, t0, t1, hw) { var n = Math.max(2, Math.round(t1 - t0) + 1), o = new Float64Array(n), nx = -u.y, ny = u.x, k = Math.max(0, Math.round(hw || 0));
+    for (var i = 0; i < n; i++) { var t = t0 + i, x = p0.x + u.x * t, y = p0.y + u.y * t, s = 0; for (var j = -k; j <= k; j++) s += im.at(x + nx * j, y + ny * j); o[i] = s / (2 * k + 1); } return o; }
+  function smooth(a, s) { if (s <= 0) return a; var r = Math.ceil(2.5 * s), w = [], ws = 0, i, j; for (i = -r; i <= r; i++) { var v = Math.exp(-i * i / (2 * s * s)); w.push(v); ws += v; }
+    var o = new Float64Array(a.length); for (i = 0; i < a.length; i++) { var t = 0; for (j = -r; j <= r; j++) { var k = clamp(i + j, 0, a.length - 1); t += a[k] * w[j + r]; } o[i] = t / ws; } return o; }
+  function deriv(a) { var o = new Float64Array(a.length); for (var i = 1; i < a.length - 1; i++) o[i] = (a[i + 1] - a[i - 1]) / 2; o[0] = o[1]; o[a.length - 1] = o[a.length - 2]; return o; }
+  /** sub-pixel position of an extremum at i (parabola through i−1, i, i+1) */
+  function sub(a, i) { if (i <= 0 || i >= a.length - 1) return i; var y0 = a[i - 1], y1 = a[i], y2 = a[i + 1], d = y0 - 2 * y1 + y2; return Math.abs(d) < 1e-12 ? i : i + clamp(0.5 * (y0 - y2) / d, -0.5, 0.5); }
+  function extrema(a, sgn, i0, i1) { var out = []; i0 = Math.max(1, i0); i1 = Math.min(a.length - 2, i1); for (var i = i0; i <= i1; i++) { var v = sgn * a[i]; if (v > 0 && v >= sgn * a[i - 1] && v > sgn * a[i + 1]) out.push({ i: i, v: v }); } return out; }
+  // working copy (area average) + blur + gradients + thin edges
+  function work(im, maxDim) {
+    var f = Math.min(1, maxDim / Math.max(im.W, im.H)), w = Math.max(8, Math.round(im.W * f)), h = Math.max(8, Math.round(im.H * f)), d = new Float32Array(w * h), n = new Float32Array(w * h), sc = 1 / (im.hi - im.lo), x, y;
+    for (y = 0; y < im.H; y++) { var oy = Math.min(h - 1, (y * h / im.H) | 0) * w, row = y * im.W; for (x = 0; x < im.W; x++) { var j = oy + Math.min(w - 1, (x * w / im.W) | 0); d[j] += (im.g[row + x] - im.lo) * sc; n[j]++; } }
+    for (var i = 0; i < w * h; i++) d[i] = n[i] ? d[i] / n[i] : 0;
+    d = blur2(d, w, h, 1.2);
+    var gx = new Float32Array(w * h), gy = new Float32Array(w * h), mg = new Float32Array(w * h);
+    for (y = 1; y < h - 1; y++) for (x = 1; x < w - 1; x++) { var k = y * w + x;
+      var a = d[k - w - 1], b = d[k - w], c = d[k - w + 1], e = d[k - 1], fq = d[k + 1], gq = d[k + w - 1], hq = d[k + w], iq = d[k + w + 1];
+      var sx = (c + 2 * fq + iq) - (a + 2 * e + gq), sy = (gq + 2 * hq + iq) - (a + 2 * b + c); gx[k] = sx / 8; gy[k] = sy / 8; mg[k] = Math.hypot(sx, sy) / 8; }
+    var all = []; for (i = 0; i < w * h; i += 7) all.push(mg[i]); var thr = Math.max(0.006, 2.5 * median(all));
+    var edge = new Uint8Array(w * h); // non-maximum suppression along the gradient
+    for (y = 2; y < h - 2; y++) for (x = 2; x < w - 2; x++) { var q = y * w + x, m = mg[q]; if (m < thr) continue; var ux = gx[q] / m, uy = gy[q] / m;
+      var m1 = sampF(mg, w, x + ux, y + uy), m2 = sampF(mg, w, x - ux, y - uy); if (m >= m1 && m >= m2) edge[q] = 1; }
+    return { w: w, h: h, f: w / im.W, fy: h / im.H, d: d, gx: gx, gy: gy, mg: mg, edge: edge, thr: thr };
+  }
+  function sampF(a, w, x, y) { var x0 = x | 0, y0 = y | 0, fx = x - x0, fy = y - y0, j = y0 * w + x0; return (a[j] * (1 - fx) + a[j + 1] * fx) * (1 - fy) + (a[j + w] * (1 - fx) + a[j + w + 1] * fx) * fy; }
+  function blur2(img, w, h, s) { var r = Math.ceil(2.5 * s), k = [], ks = 0, i, x, y; for (i = -r; i <= r; i++) { var v = Math.exp(-i * i / (2 * s * s)); k.push(v); ks += v; } k = k.map(function (v) { return v / ks; });
+    var t = new Float32Array(w * h), o = new Float32Array(w * h);
+    for (y = 0; y < h; y++) for (x = 0; x < w; x++) { var a = 0; for (i = -r; i <= r; i++) a += img[y * w + clamp(x + i, 0, w - 1)] * k[i + r]; t[y * w + x] = a; }
+    for (y = 0; y < h; y++) for (x = 0; x < w; x++) { var b = 0; for (i = -r; i <= r; i++) b += t[clamp(y + i, 0, h - 1) * w + x] * k[i + r]; o[y * w + x] = b; }
+    return o; }
+  // ---------- circles ----------
+  /** gradient Hough: every thin edge votes for centres at distance rmin…rmax along its gradient (towards the brighter side) → smoothed accumulator */
+  function hough(Wk, rmin, rmax, keep) {
+    var w = Wk.w, h = Wk.h, acc = new Float32Array(w * h);
+    for (var y = 2; y < h - 2; y++) for (var x = 2; x < w - 2; x++) { var q = y * w + x; if (!Wk.edge[q] || (keep && !keep(x, y))) continue; var m = Wk.mg[q], ux = Wk.gx[q] / m, uy = Wk.gy[q] / m, wt = Math.sqrt(m);
+      for (var r = rmin; r <= rmax; r += 1) { var cx = Math.round(x + ux * r), cy = Math.round(y + uy * r); if (cx < 0 || cy < 0 || cx >= w || cy >= h) break; acc[cy * w + cx] += wt / Math.sqrt(r); } }
+    return blur2(acc, w, h, 1.5);
+  }
+  function peaks(acc, w, h, rad, nmax) { var out = [];
+    for (var y = 1; y < h - 1; y++) for (var x = 1; x < w - 1; x++) { var v = acc[y * w + x]; if (v <= 0) continue; if (v >= acc[y * w + x - 1] && v >= acc[y * w + x + 1] && v >= acc[(y - 1) * w + x] && v >= acc[(y + 1) * w + x]) out.push({ x: x, y: y, v: v }); }
+    out.sort(function (a, b) { return b.v - a.v; }); var keep = [];
+    for (var i = 0; i < out.length && keep.length < nmax; i++) { var p = out[i]; if (keep.every(function (k) { return Math.hypot(k.x - p.x, k.y - p.y) > rad; })) keep.push(p); }
+    return keep; }
+  /** angular coverage of thin edges consistent with a circle (gradient pointing to the centre), per radius → best radius */
+  function coverage(Wk, cx, cy, rmin, rmax, nb) {
+    nb = nb || 90; var w = Wk.w, h = Wk.h, R = Math.ceil(rmax + 2), bins = Math.ceil(rmax + 3), hit = [], r, b;
+    for (r = 0; r < bins; r++) hit.push(new Uint8Array(nb));
+    for (var y = Math.max(1, Math.floor(cy - R)); y <= Math.min(h - 2, Math.ceil(cy + R)); y++) for (var x = Math.max(1, Math.floor(cx - R)); x <= Math.min(w - 2, Math.ceil(cx + R)); x++) {
+      var q = y * w + x; if (!Wk.edge[q]) continue; var dx = cx - x, dy = cy - y, dd = Math.hypot(dx, dy); if (dd < rmin - 1.5 || dd > rmax + 1.5 || dd < 1) continue;
+      var cs = (Wk.gx[q] * dx + Wk.gy[q] * dy) / (Wk.mg[q] * dd); if (cs < 0.8) continue;
+      b = Math.floor(((Math.atan2(-dy, -dx) + Math.PI) / (2 * Math.PI)) * nb) % nb; hit[Math.round(dd)][b] = 1; }
+    var best = { r: 0, cov: 0, all: [] };
+    for (r = Math.ceil(rmin); r <= Math.floor(rmax); r++) { var u = new Uint8Array(nb), c = 0; for (var k = -1; k <= 1; k++) { var hh = hit[r + k]; if (!hh) continue; for (b = 0; b < nb; b++) if (hh[b]) u[b] = 1; }
+      for (b = 0; b < nb; b++) c += u[b]; best.all.push({ r: r, cov: c / nb }); if (c > best.cov * nb) { best.r = r; best.cov = c / nb; } }
+    return best; }
+  /** robust circle: RANSAC on 3-point circles (deterministic sampling; consensus within tol px) → least squares (Kåsa + Gauss–Newton) on the
+   *  inliers → iterative rejection of residuals > 2.5 MAD */
+  function fitRobust(P, tol) {
+    var T = root.OrthoTHA, fit = T && T.fitCircle ? T.fitCircle : null; if (!fit || P.length < 3) return null; var n = P.length, seed = 12345, rnd = function () { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+    var c = fit(P); if (!c) return null; tol = tol || Math.max(0.8, 0.01 * c.r);
+    var cnt = function (q) { var k = 0; for (var i = 0; i < n; i++) if (Math.abs(Math.hypot(P[i].x - q.cx, P[i].y - q.cy) - q.r) <= tol) k++; return k; }, bestN = cnt(c), best = c;
+    for (var it = 0; it < 300; it++) { var a = P[(rnd() * n) | 0], b = P[(rnd() * n) | 0], d = P[(rnd() * n) | 0]; if (a === b || b === d || a === d) continue; var q = fit([a, b, d]); if (!q || !(q.r > 0) || q.r > 2 * c.r || q.r < 0.5 * c.r) continue; var k = cnt(q); if (k > bestN) { bestN = k; best = q; } }
+    var In = P.filter(function (p) { return Math.abs(Math.hypot(p.x - best.cx, p.y - best.cy) - best.r) <= 2 * tol; }); if (In.length >= 6) { var c2 = fit(In); if (c2) { c = c2; P = In; } }
+    for (it = 0; it < 3; it++) { var res = P.map(function (p) { return Math.abs(Math.hypot(p.x - c.cx, p.y - c.cy) - c.r); }), md = Math.max(0.5, 1.4826 * median(res));
+      var Q = P.filter(function (p, i) { return res[i] <= 2.5 * md; }); if (Q.length < 6 || Q.length === P.length) break; P = Q; var c3 = fit(P); if (!c3) break; c = c3; }
+    c.n = P.length; c.used = P; return c; }
+  /** ray edge points around a circle prior at full res: per ray the strongest bright → dark (outwards) edge within ±tol·r (nearest to the prior on ties) */
+  function rayEdges(im, c, angs, tol, minC) {
+    var pts = [], r = c.r, a0 = Math.max(2, r * (1 - tol)), a1 = r * (1 + tol);
+    angs.forEach(function (a) { var u = { x: Math.cos(a), y: Math.sin(a) }, p = smooth(prof(im, { x: c.cx, y: c.cy }, u, a0, a1, 1), 1.0), d = deriv(p), best = -1, bv = 0;
+      for (var i = 1; i < d.length - 1; i++) { var v = -d[i]; if (v > minC && v >= -d[i - 1] && v > -d[i + 1]) { var sc = v * (1 - 0.35 * Math.abs(a0 + i - r) / (tol * r)); if (sc > bv) { bv = sc; best = i; } } }
+      if (best > 0) { var t = a0 + sub(d, best); pts.push({ x: c.cx + u.x * t, y: c.cy + u.y * t, a: a, v: bv }); } });
+    return pts; }
+  // ---------- 2. femoral heads ----------
+  function findHeads(im, Wk, o) {
+    var f = Wk.f, md = Math.max(Wk.w, Wk.h), rr;
+    if (o.mmPerPx > 0) rr = [19 / o.mmPerPx * f, 32 / o.mmPerPx * f]; else rr = [0.032 * md, 0.1 * md];
+    rr[0] = Math.max(6, rr[0]); rr[1] = Math.max(rr[0] + 4, rr[1]);
+    var acc = hough(Wk, Math.round(rr[0]), Math.round(rr[1])), pk = peaks(acc, Wk.w, Wk.h, rr[0] * 0.6, 40);
+    // local centre search (± 3 working px) maximising the angular coverage: the Hough peak of a partly covered head is often 1–3 px off
+    var C = pk.map(function (p, i) { var b = coverage(Wk, p.x, p.y, rr[0], rr[1]), bx = p.x, by = p.y; if (i < 16) for (var dy = -3; dy <= 3; dy++) for (var dx = -3; dx <= 3; dx++) { if (!dx && !dy) continue; var cv = coverage(Wk, p.x + dx, p.y + dy, rr[0], rr[1]); if (cv.cov > b.cov) { b = cv; bx = p.x + dx; by = p.y + dy; } }
+      return { x: bx, y: by, v: p.v, r: b.r, cov: b.cov }; }).filter(function (c) { return c.r > 0 && c.cov > 0.3; });
+    var best = null, vmax = pk.length ? pk[0].v : 1;
+    for (var i = 0; i < C.length; i++) for (var j = 0; j < C.length; j++) { var a = C[i], b = C[j]; if (a.x >= b.x) continue; var rm = (a.r + b.r) / 2, dx = b.x - a.x, dy = Math.abs(b.y - a.y);
+      if (Math.abs(a.r - b.r) > 0.22 * rm || dy > 1.2 * rm || dx < 5 * rm || dx > 11.5 * rm) continue;
+      var sc = a.cov + b.cov + 0.25 * (a.v + b.v) / vmax - 0.3 * Math.abs(a.r - b.r) / rm - 0.2 * dy / rm; if (!best || sc > best.sc) best = { sc: sc, R: a, L: b }; }
+    if (!best) return null;
+    var out = {};
+    ['R', 'L'].forEach(function (sd) { var c = best[sd], angs = [], k; for (k = 0; k < 180; k++) angs.push(k * 2 / D);
+      // radius hypotheses = local maxima of the coverage profile at this centre (head edge, sourcil, overlapping outlines …); each one is refined at full
+      // resolution; the head = the SMALLEST concentric circle with a well supported fit (the sourcil / acetabulum lie outside the head)
+      var hyp = [];
+      for (var oy = -4; oy <= 4; oy++) for (var ox = -4; ox <= 4; ox++) { var cv = coverage(Wk, c.x + ox, c.y + oy, Math.max(rr[0], 0.7 * c.r), Math.min(rr[1], 1.3 * c.r));
+        cv.all.forEach(function (q, i, a) { if (q.cov >= 0.3 && (!a[i - 1] || q.cov >= a[i - 1].cov) && (!a[i + 1] || q.cov > a[i + 1].cov)) hyp.push({ x: c.x + ox, y: c.y + oy, r: q.r, cov: q.cov }); }); }
+      hyp.sort(function (a, b) { return b.cov - a.cov; }); var H2 = [];
+      hyp.forEach(function (h) { if (H2.length < 6 && H2.every(function (q) { return Math.hypot(q.x - h.x, q.y - h.y) > 2.5 || Math.abs(q.r - h.r) > 2.5; })) H2.push(h); });
+      if (!H2.length) H2 = [{ x: c.x, y: c.y, r: c.r, cov: c.cov }];
+      var fits = H2.map(function (h0) { var c0 = { cx: h0.x / f, cy: h0.y / Wk.fy, r: h0.r / f }, tol0 = Math.max(0.04, 2.5 / f / c0.r), cur = c0, fit = null;
+        for (var it = 0; it < 3; it++) { var E = rayEdges(im, cur, angs, it ? Math.max(0.035, tol0 * 0.7) : tol0, 0.004); if (E.length < 12) break; var f2 = fitRobust(E); if (!f2 || Math.abs(f2.r - cur.r) > 0.12 * cur.r || Math.hypot(f2.cx - cur.cx, f2.cy - cur.cy) > 0.15 * cur.r) break; fit = f2; cur = { cx: f2.cx, cy: f2.cy, r: f2.r }; }
+        if (!fit) return null; var bins = {}; fit.used.forEach(function (p) { bins[Math.floor(((p.a % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI) / (10 / D))] = 1; });
+        return { fit: fit, cov: h0.cov, span: Object.keys(bins).length / 36, n: fit.n, sc: fit.n / (1 + fit.rms) }; }).filter(function (x) { return x && x.span >= 0.4; });
+      // the head = the best supported circle (inliers ÷ (1 + rms)); among near-equals (≥ 85 %) the smallest (the sourcil / acetabulum lie outside the head)
+      fits.sort(function (a, b) { return b.sc - a.sc; }); var top = fits.length ? fits[0].sc : 0, g = fits.filter(function (x) { return x.sc >= 0.85 * top; }).sort(function (a, b) { return a.fit.r - b.fit.r; })[0];
+      var res = g ? g.fit : { cx: c.x / f, cy: c.y / Wk.fy, r: c.r / f }, span = g ? g.span : 0, rms = g ? g.fit.rms / res.r : 1;
+      out[sd] = { cx: res.cx, cy: res.cy, r: res.r, conf: clamp(0.15 + 0.5 * clamp((g ? g.cov : c.cov) / 0.6, 0, 1) + 0.35 * clamp((span - 0.35) / 0.35, 0, 1) - 4 * Math.max(0, rms - 0.03), 0, 1), cov: c.cov, span: span, n: g ? g.n : 0 }; });
+    return out;
+  }
+  // ---------- 3. calibration sphere ----------
+  function findBall(im, Wk, heads, o) {
+    var f = Wk.f, md = Math.max(Wk.w, Wk.h), rH = heads ? (heads.R.r + heads.L.r) / 2 * f : null, rr;
+    if (o.mmPerPx > 0) rr = [o.ballMm / 2 / o.mmPerPx * f * 0.7, o.ballMm / 2 / o.mmPerPx * f * 1.4];
+    else if (rH) rr = [0.28 * rH, 0.9 * rH]; else rr = [0.01 * md, 0.05 * md];
+    rr[0] = Math.max(4, rr[0]); rr[1] = Math.max(rr[0] + 3, rr[1]);
+    var away = function (x, y) { if (!heads) return true; return ['R', 'L'].every(function (s) { var hd = heads[s]; return Math.hypot(x / f - hd.cx, y / Wk.fy - hd.cy) > hd.r * 1.15 + rr[1] / f; }); };
+    var acc = hough(Wk, Math.round(rr[0]), Math.round(rr[1])), pk = peaks(acc, Wk.w, Wk.h, rr[0], 25), best = null;
+    pk.forEach(function (p) { if (!away(p.x, p.y)) return; var cv = coverage(Wk, p.x, p.y, rr[0], rr[1]); if (!(cv.r > 0) || cv.cov < 0.8) return;
+      var c = { cx: p.x / f, cy: p.y / Wk.fy, r: cv.r / f }, ins = [], outv = [];
+      for (var k = 0; k < 48; k++) { var a = k * 7.5 / D; for (var q = 0.1; q <= 0.65; q += 0.18) ins.push(im.at(c.cx + Math.cos(a) * c.r * q, c.cy + Math.sin(a) * c.r * q)); outv.push(im.at(c.cx + Math.cos(a) * c.r * 1.3, c.cy + Math.sin(a) * c.r * 1.3)); }
+      var mi = median(ins), sd = Math.sqrt(ins.reduce(function (s, v) { return s + (v - mi) * (v - mi); }, 0) / ins.length), mo = quant(outv, 0.75);
+      var sc = cv.cov + clamp((mi - mo) / 0.3, 0, 1) - 2 * Math.max(0, sd - 0.06);
+      if (mi < 0.5 || mi - mo < 0.12 || sd > 0.12) return; if (!best || sc > best.sc) best = { sc: sc, c: c, cov: cv.cov, mi: mi, mo: mo, sdv: sd }; });
+    if (!best) return null;
+    var angs = []; for (var k = 0; k < 120; k++) angs.push(k * 3 / D);
+    var E = rayEdges(im, best.c, angs, 0.25, 0.01), fit = E.length >= 60 ? fitRobust(E) : null; if (!fit || fit.n < 0.75 * angs.length || fit.rms > 0.04 * fit.r + 0.6) return null;
+    var conf = clamp(0.4 + 0.6 * clamp((best.cov - 0.8) / 0.15, 0, 1) - 3 * Math.max(0, fit.rms / fit.r - 0.01), 0, 1);
+    return { cx: fit.cx, cy: fit.cy, r: fit.r, conf: Math.min(conf, best.mi - best.mo > 0.25 ? 1 : 0.8), n: fit.n };
+  }
+  // ---------- 4. teardrops ----------
+  function findTeardrop(im, hd, sd) {
+    var r = hd.r, med = sd === 'R' ? 1 : -1, step = Math.max(1, r / 60), x0 = hd.cx + med * 0.85 * r, x1 = hd.cx + med * 2.5 * r, xa = Math.min(x0, x1), xb = Math.max(x0, x1), ya = hd.cy - 0.4 * r, yb = hd.cy + 1.45 * r;
+    var w = Math.round((xb - xa) / step), h = Math.round((yb - ya) / step), wr = 0.3 * r, I = new Float32Array(w * h), Rg = new Float32Array(w * h), x, y;
+    for (y = 0; y < h; y++) for (x = 0; x < w; x++) { var X = xa + x * step, Y = ya + y * step, dc = Math.hypot(X - hd.cx, Y - hd.cy); I[y * w + x] = im.at(X, Y);
+      // mask the head and the sourcil zone around it (the medial end of the sourcil is a bright ridge too)
+      // symmetric ridge (darker on BOTH sides): a step edge (e.g. the medial head outline) gives ~0, the teardrop limb a strong response
+      var inSrc = dc > r * 0.97 && dc < r * 1.32 && Y < hd.cy + 0.2 * r, v = Math.min(I[y * w + x] - im.at(X - wr, Y), I[y * w + x] - im.at(X + wr, Y)); Rg[y * w + x] = inSrc || v < 0 ? 0 : v; }
+    Rg = blur2(Rg, w, h, 1); var mx = 0, i; for (i = 0; i < w * h; i++) if (Rg[i] > mx) mx = Rg[i];
+    if (mx < 0.04) return null;
+    // connected components above 33 % of the strongest ridge; the teardrop = vertically elongated, strong component
+    var thr = 0.33 * mx, lab = new Int32Array(w * h), comps = [];
+    for (i = 0; i < w * h; i++) { if (lab[i] || Rg[i] < thr) continue; var id = comps.length + 1, stk = [i], cp = []; lab[i] = id;
+      while (stk.length) { var q = stk.pop(); cp.push(q); var qx = q % w, qy = (q / w) | 0; for (var dd = 0; dd < 4; dd++) { var nx = qx + [1, -1, 0, 0][dd], ny = qy + [0, 0, 1, -1][dd]; if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue; var j = ny * w + nx; if (!lab[j] && Rg[j] >= thr) { lab[j] = id; stk.push(j); } } }
+      var cys = cp.map(function (q2) { return (q2 / w) | 0; }), cxs = cp.map(function (q2) { return q2 % w; }), el = (Math.max.apply(null, cys) - Math.min.apply(null, cys) + 1) / (Math.max.apply(null, cxs) - Math.min.apply(null, cxs) + 1), sum = 0, pk = 0;
+      cp.forEach(function (q2) { sum += Rg[q2]; pk = Math.max(pk, Rg[q2]); });
+      // anatomical prior on the lowest point: teardrop tip ≈ 1.1–1.8 r medial and 0.2–0.8 r caudal of the head centre
+      var by0 = ya + Math.max.apply(null, cys) * step, bx0 = xa + median(cxs) * step, ddx = (bx0 - hd.cx) * med / r - 1.4, ddy = (by0 - hd.cy) / r - 0.5, pri = Math.exp(-(ddx * ddx + ddy * ddy) / (2 * 0.45 * 0.45));
+      comps.push({ cp: cp, el: el, sc: sum * Math.min(2.5, el) * pk * (0.15 + pri), pk: pk }); }
+    comps.sort(function (a, b) { return b.sc - a.sc; }); var comp = comps[0].cp, mxC = comps[0].pk, sep = comps.length > 1 ? comps[1].sc / comps[0].sc : 0;
+    var ys = comp.map(function (q) { return (q / w) | 0; }), ymax = Math.max.apply(null, ys), ymin = Math.min.apply(null, ys), xsB = comp.filter(function (q) { return ((q / w) | 0) >= ymax - 2; }).map(function (q) { return q % w; });
+    var bx = xa + median(xsB) * step, by = ya + ymax * step, xs = comp.map(function (q) { return q % w; }), elong = (ymax - ymin + 1) / (Math.max.apply(null, xs) - Math.min.apply(null, xs) + 1);
+    // sub-pixel: the strongest bright → dark edge going down through the tip
+    var t0 = by - 0.25 * r, p = smooth(prof(im, { x: bx, y: t0 }, { x: 0, y: 1 }, 0, 0.5 * r, Math.max(1, Math.round(0.03 * r))), 0.8), d = deriv(p), bi = -1, bv = 0;
+    for (i = 1; i < d.length - 1; i++) if (-d[i] > bv && -d[i] >= -d[i - 1] && -d[i] > -d[i + 1]) { bv = -d[i]; bi = i; }
+    var ty = bi > 0 ? t0 + sub(d, bi) : by;
+    var conf = clamp(0.3 + 0.35 * clamp((mxC - 0.05) / 0.15, 0, 1) + 0.25 * clamp((elong - 1) / 1.5, 0, 1) + 0.1 * (1 - sep) - 0.3 * Math.max(0, sep - 0.5), 0, 1);
+    return { x: bx, y: ty, conf: conf, ridge: mxC };
+  }
+  // ---------- 5. femoral shaft (outer cortices → anatomical axis) ----------
+  function lineFit(P) { // x = a + b·y (least squares)
+    var n = P.length, sy = 0, sx = 0, syy = 0, sxy = 0; P.forEach(function (p) { sy += p.y; sx += p.x; syy += p.y * p.y; sxy += p.x * p.y; }); var d = n * syy - sy * sy; if (n < 2 || Math.abs(d) < 1e-9) return null;
+    var b = (n * sxy - sx * sy) / d; return { a: (sx - b * sy) / n, b: b }; }
+  function robustLine(P) { var L = lineFit(P); if (!L) return null;
+    for (var it = 0; it < 4; it++) { var res = P.map(function (p) { return Math.abs(p.x - (L.a + L.b * p.y)); }), md = Math.max(0.7, 1.4826 * median(res)); var Q = P.filter(function (p, i) { return res[i] <= 2.5 * md; }); if (Q.length < 5) break; var L2 = lineFit(Q); if (!L2) break; L = L2; L.n = Q.length; L.rms = Math.sqrt(Q.reduce(function (s, p) { var e = p.x - (L.a + L.b * p.y); return s + e * e; }, 0) / Q.length); P = Q; }
+    if (L.n == null) { L.n = P.length; L.rms = 0; } return L; }
+  function findShaft(im, hd, sd, yFrom) {
+    var r = hd.r, lat = sd === 'R' ? -1 : 1, xA = hd.cx + lat * 3.6 * r, xB = hd.cx - lat * 1.0 * r, x0 = Math.max(0, Math.min(xA, xB)), x1 = Math.min(im.W - 1, Math.max(xA, xB));
+    var y0 = yFrom != null ? yFrom : hd.cy + 3.0 * r, y1 = Math.min(im.H - 3, hd.cy + 10 * r), step = Math.max(2, r / 10), mids = [], prev = null, wids = [];
+    for (var y = y0; y <= y1; y += step) {
+      var p = smooth(prof(im, { x: x0, y: y }, { x: 1, y: 0 }, 0, x1 - x0, 0), Math.max(1, r / 50)), d = deriv(p), mxd = 0; for (var i = 0; i < d.length; i++) mxd = Math.max(mxd, Math.abs(d[i]));
+      var up = extrema(d, 1, 1, d.length - 2).filter(function (e) { return e.v > 0.25 * mxd; }), dn = extrema(d, -1, 1, d.length - 2).filter(function (e) { return e.v > 0.25 * mxd; }), best = null;
+      up.forEach(function (a) { dn.forEach(function (b) { var wd = b.i - a.i; if (wd < 0.9 * r || wd > 2.4 * r) return; var mean = 0; for (var k = a.i; k <= b.i; k++) mean += p[k]; mean /= (b.i - a.i + 1);
+        var c = x0 + (a.i + b.i) / 2, sc = a.v + b.v + 0.5 * mean - (prev != null ? 0.6 * Math.abs(c - prev) / r * mxd : 0); if (!best || sc > best.sc) best = { sc: sc, c: c, w: wd, a: x0 + sub(d, a.i), b: x0 + sub(d, b.i) }; }); });
+      if (best) { mids.push({ x: (best.a + best.b) / 2, y: y, w: best.b - best.a }); prev = best.c; wids.push(best.b - best.a); }
+    }
+    if (mids.length < 5) return null; var L = robustLine(mids); if (!L) return null;
+    var ys = mids.map(function (m) { return m.y; }), u = { x: L.b, y: 1 }, ul = Math.hypot(u.x, u.y); u = { x: u.x / ul, y: u.y / ul };
+    return { a: L.a, b: L.b, u: u, yTop: Math.min.apply(null, ys), yBot: Math.max.apply(null, ys), n: L.n, rms: L.rms, wOut: median(wids), at: function (y) { return { x: L.a + L.b * y, y: y }; } };
+  }
+  // ---------- 6. lesser trochanter (medial bump of the outer contour) ----------
+  function medialExtent(im, P, m, r) { var p = smooth(prof(im, P, m, 0, 2.2 * r, 1), 1.5), n = p.length, b = -1e9, bi = 0, i; for (i = 0; i < Math.min(n, Math.round(1.0 * r)); i++) if (p[i] > b) { b = p[i]; bi = i; }
+    var q = quant(Array.prototype.slice.call(p), 0.2), thr = q + 0.5 * (b - q), run = Math.max(2, Math.round(0.06 * r)); if (b - q < 0.05) return null;
+    for (i = bi; i < n - run; i++) { var all = true; for (var k = 0; k < run; k++) if (p[i + k] >= thr) { all = false; break; } if (all) { var t = i - 1 + (p[i - 1] - thr) / Math.max(1e-6, p[i - 1] - p[i]); return t; } }
+    return null; }
+  function findLT(im, hd, sd, ax) {
+    var r = hd.r, med = sd === 'R' ? 1 : -1, m = { x: ax.u.y * med, y: -ax.u.x * med }; if (m.x * med < 0) m = { x: -m.x, y: -m.y };
+    var st = Math.max(1, r / 40), ys = [], es = [];
+    for (var y = hd.cy + 1.0 * r; y <= Math.min(im.H - 3, hd.cy + 4.2 * r); y += st) { var P = ax.at(y), e = medialExtent(im, P, m, r); ys.push(y); es.push(e); }
+    // fill gaps, smooth
+    var v = es.map(function (e, i) { if (e != null) return e; for (var k = 1; k < es.length; k++) { if (es[i - k] != null) return es[i - k]; if (es[i + k] != null) return es[i + k]; } return 0; });
+    var sm = smooth(Float64Array.from(v), 1.5), n = sm.length, best = null, prom = 0.05 * r;
+    for (var i = n - 2; i >= 1; i--) { if (!(sm[i] >= sm[i - 1] && sm[i] >= sm[i + 1])) continue; if (ys[i] < hd.cy + 1.4 * r || ys[i] > hd.cy + 3.8 * r) continue;
+      var lo1 = sm[i], lo2 = sm[i], j; for (j = i - 1; j >= 0 && sm[j] <= sm[i]; j--) lo1 = Math.min(lo1, sm[j]); var upOk = j >= 0 || true; for (j = i + 1; j < n && sm[j] <= sm[i]; j++) lo2 = Math.min(lo2, sm[j]);
+      void upOk; var pr = Math.min(sm[i] - lo1, sm[i] - lo2); if (pr >= prom) { best = { i: i, pr: pr }; break; } }
+    var conf = 0.75;
+    if (!best) { // fallback: largest excess over the shaft trend
+      var bl = 0, cnt = 0; for (i = 0; i < n; i++) if (ys[i] > hd.cy + 3.4 * r) { bl += sm[i]; cnt++; } bl = cnt ? bl / cnt : 0; var bx = -1e9, bi = -1;
+      for (i = 0; i < n; i++) if (ys[i] >= hd.cy + 1.6 * r && ys[i] <= hd.cy + 3.3 * r && sm[i] - bl > bx) { bx = sm[i] - bl; bi = i; } if (bi < 0) return null; best = { i: bi, pr: 0 }; conf = 0.35; }
+    else conf = clamp(0.45 + 0.5 * clamp(best.pr / (0.25 * r), 0, 1), 0, 1);
+    var yi = ys[0] + sub(sm, best.i) * st, ext = sm[best.i], P0 = ax.at(yi);
+    return { x: P0.x + m.x * ext, y: P0.y + m.y * ext, conf: conf, prom: best.pr };
+  }
+  // ---------- 7. lateral acetabular margin (end of the sourcil) ----------
+  function findAR(im, hd, sd) {
+    var r = hd.r, lat = sd === 'R' ? -1 : 1, w = Math.max(3, 0.08 * r), A = [];
+    for (var dg = 125; dg >= -20; dg -= 1) { var t = dg / D, u = { x: lat * Math.cos(t), y: -Math.sin(t) }, a0 = 1.0 * r, a1 = 1.5 * r, p = smooth(prof(im, { x: hd.cx, y: hd.cy }, u, a0 - w, a1 + w, 1), 0.8), bi = -1, bv = -1;
+      for (var i = Math.ceil(w); i < p.length - Math.ceil(w); i++) { var v = p[i] - 0.5 * (p[i - Math.round(w)] + p[i + Math.round(w)]); if (v > bv) { bv = v; bi = i; } }
+      A.push({ dg: dg, v: bv, pk: bi >= 0 ? p[bi] : 0, rho: a0 - w + sub(p, bi), u: u }); }
+    var ref = median(A.filter(function (a) { return a.dg >= 60 && a.dg <= 105; }).map(function (a) { return a.v; })); if (!(ref > 0.03)) return null;
+    // follow the ridge from the roof (90°) laterally on the concentric arc: strong samples (≥ 60 % of the running level) always count; weaker ones (≥ 25 % of the roof,
+    // e.g. where the sourcil crosses a brighter band) only while the ridge stays as bright in absolute terms as the sourcil; stop after 3 misses
+    var i0 = A.findIndex(function (a) { return a.dg === 90; }), last = i0, gap = 0, acc = [A[i0]], tolR = Math.max(3, 0.045 * r);
+    var lvl = function () { return median(acc.slice(-10).map(function (a) { return a.v; })); }, rhoR = function () { return median(acc.slice(-10).map(function (a) { return a.rho; })); }; var pkR = function () { return median(acc.slice(-10).map(function (a) { return a.pk; })); };
+    for (var k = i0 + 1; k < A.length; k++) { var a = A[k], dr = Math.abs(a.rho - rhoR());
+      if (a.v >= 0.6 * lvl() && dr <= tolR) { last = k; gap = 0; acc.push(a); } else if (a.v >= 0.25 * ref && dr <= tolR && a.pk >= pkR() - 0.35 * lvl()) { last = k; gap = 0; } else if (++gap > 2) break; }
+    var L = A[last], dgE = L.dg - 0.5;
+    var rhos = A.slice(Math.max(i0, last - 6), last + 1).map(function (a) { return a.rho; }), rho = median(rhos), t = dgE / D;
+    var conf = clamp(0.35 + 0.4 * clamp((ref - 0.04) / 0.15, 0, 1) + 0.25 * clamp((90 - dgE) / 40, 0, 1), 0, 1);
+    return { x: hd.cx + lat * Math.cos(t) * rho, y: hd.cy - Math.sin(t) * rho, conf: conf, deg: dgE };
+  }
+  // ---------- 8. endosteal canal edges at 3 levels ----------
+  /** ax: { at(s) → px on the axis, u (distal unit), m (medial unit) }; sLT (px along the axis) ; mmpp → [{ j, z, M, L, w (mm), conf }] */
+  function findCanal(im, ax, sLT, mmpp, r, levels) {
+    levels = levels || [0, 20, 80]; var u = ax.u, m = ax.m, L = [];
+    levels.forEach(function (z, j) { var s = sLT + z / mmpp, C = ax.pt(s), hw = Math.max(1, Math.round(1.5 / mmpp)), span = 1.3 * r;
+      var p = smooth(prof(im, { x: C.x - m.x * span, y: C.y - m.y * span }, m, 0, 2 * span, 0), 0.6);
+      // average along the axis (± 1.5 mm) to suppress noise
+      var acc = new Float64Array(p.length), cnt = 0; for (var o = -hw; o <= hw; o++) { var q = prof(im, { x: C.x - m.x * span + u.x * o, y: C.y - m.y * span + u.y * o }, m, 0, 2 * span, 0); for (var i = 0; i < acc.length; i++) acc[i] += q[i]; cnt++; }
+      for (i = 0; i < acc.length; i++) acc[i] /= cnt; p = smooth(acc, 1.0);
+      var d = deriv(p), c0 = Math.round(span), ps = smooth(p, 4), cmin = c0, vmin = 1e9; for (i = Math.round(span - 0.35 * r); i <= Math.round(span + 0.35 * r); i++) if (ps[i] < vmin) { vmin = ps[i]; cmin = i; }
+      var lim = Math.round(1.1 * r), dm = 0; for (i = Math.max(1, cmin - lim); i < Math.min(d.length - 1, cmin + lim); i++) dm = Math.max(dm, Math.abs(d[i]));
+      var minGap = Math.max(1.5, 1.0 / mmpp), candM = extrema(d, 1, cmin + Math.round(minGap), cmin + lim).filter(function (e) { return e.v >= 0.18 * dm; }), candL = extrema(d, -1, cmin - lim, cmin - Math.round(minGap)).filter(function (e) { return e.v >= 0.18 * dm; });
+      var top = function (cs) { return cs.sort(function (a, b) { return b.v - a.v; }).slice(0, 4).map(function (e) { return { t: sub(d, e.i) - span, v: e.v / dm, inner: 0 }; }); };
+      candM = top(candM); candL = top(candL);
+      // inner-ness rank (closest to the canal first)
+      candM.slice().sort(function (a, b) { return a.t - b.t; }).forEach(function (c, k) { c.inner = k; }); candL.slice().sort(function (a, b) { return b.t - a.t; }).forEach(function (c, k) { c.inner = k; });
+      L.push({ j: j + 1, z: z, C: C, M: candM, L: candL, cmin: cmin - span }); });
+    // combine across levels: maximise edge strength, prefer the innermost strong edge, tapering widths, centring on the canal
+    var best = null, pick = function (lv) { var o = []; lv.M.forEach(function (a) { lv.L.forEach(function (b) { var wmm = (a.t - b.t) * mmpp; if (wmm < 5 || wmm > 45) return; o.push({ a: a, b: b, w: wmm, sc: a.v + b.v - 0.15 * (a.inner + b.inner) - 0.6 * Math.abs((a.t + b.t) / 2 - lv.cmin) / (0.25 * r) }); }); }); return o.sort(function (x, y) { return y.sc - x.sc; }).slice(0, 8); };
+    var P = L.map(pick); if (P.some(function (x) { return !x.length; })) return null;
+    var rec = function (k, chosen, sc) { if (k === P.length) { if (!best || sc > best.sc) best = { sc: sc, ch: chosen.slice() }; return; }
+      P[k].forEach(function (c) { var pen = 0; if (k > 0) { var pw = chosen[k - 1].w; if (c.w > pw + 1) pen += 0.8 * (c.w - pw - 1); } chosen.push(c); rec(k + 1, chosen, sc + c.sc - pen); chosen.pop(); }); };
+    rec(0, [], 0); if (!best) return null;
+    return L.map(function (lv, k) { var c = best.ch[k]; return { j: lv.j, z: lv.z, M: { x: lv.C.x + m.x * c.a.t, y: lv.C.y + m.y * c.a.t }, L: { x: lv.C.x + m.x * c.b.t, y: lv.C.y + m.y * c.b.t }, w: c.w, conf: clamp(0.3 + 0.35 * Math.min(c.a.v, c.b.v) + 0.35 * clamp(c.sc / 2, 0, 1), 0, 1) }; });
+  }
+  // ---------- whole pipeline ----------
+  var fitC = function (pts, ks) { var T = root.OrthoTHA, P = ks.map(function (k) { return pts[k]; }).filter(okP); return P.length >= 3 && T ? T.fitCircle(P) : null; };
+  function headPts(c, sd) { var o = {}; [200, 270, 340].forEach(function (a, i) { var t = (sd === 'R' ? a : 180 - a) / D; o['H' + sd + (i + 1)] = { x: c.cx + c.r * Math.cos(t), y: c.cy + c.r * Math.sin(t) }; }); return o; }
+  /** Femoral axis frame from two points (F1, F2) or a fitted shaft line; s = px along the axis from F1, + distal. */
+  function axisFrame(F1, F2, sd) { var d = { x: F2.x - F1.x, y: F2.y - F1.y }, l = Math.hypot(d.x, d.y); if (l < 1e-6) return null; var u = { x: d.x / l, y: d.y / l }; if (u.y < 0) u = { x: -u.x, y: -u.y };
+    var med = sd === 'R' ? 1 : -1, m = { x: -u.y, y: u.x }; if (m.x * med < 0) m = { x: -m.x, y: -m.y };
+    return { F1: F1, u: u, m: m, pt: function (s) { return { x: F1.x + u.x * s, y: F1.y + u.y * s }; }, s: function (p) { return (p.x - F1.x) * u.x + (p.y - F1.y) * u.y; }, at: function (y) { var s = (y - F1.y) / u.y; return { x: F1.x + u.x * s, y: y }; } }; }
+  /**
+   * detect(input, o) → proposal. input: { W, H, data | rgba }. o: { pts (existing points: used as anchors, never replaced), mmPerPx (current calibration, or null),
+   *   ballMm (25), levels ([0, 20, 80] mm below the LT tip) }.
+   * → { ok, version, ms, pts: { key: {x, y} } (only keys that were missing), conf: { key: 0–1 }, tpl: { R: {AR, K1M…K3L, canal}, L: {…} }, ball, heads, scale: { mmPerPx, src }, notes: [codes] }
+   */
+  function detect(input, o) {
+    var t0 = Date.now(); o = o || {}; var have = o.pts || {}, out = { ok: false, version: VERSION, pts: {}, conf: {}, tpl: { R: null, L: null }, ball: null, heads: null, scale: null, notes: [] };
+    var im = image(input), Wk = work(im, o.workDim || 720), mmpp0 = o.mmPerPx > 0 ? o.mmPerPx : null;
+    var put = function (k, p, c) { if (!okP(p)) return; out.conf[k] = Math.round(clamp(c, 0, 1) * 100) / 100; if (!okP(have[k])) out.pts[k] = { x: Math.round(p.x * 10) / 10, y: Math.round(p.y * 10) / 10 }; };
+    var P = function (k) { return okP(have[k]) ? have[k] : out.pts[k]; };
+    // heads (doctor's circles win)
+    var hm = { R: fitC(have, ['HR1', 'HR2', 'HR3', 'HR4', 'HR5']), L: fitC(have, ['HL1', 'HL2', 'HL3', 'HL4', 'HL5']) }, det = null;
+    if (!hm.R || !hm.L) det = findHeads(im, Wk, { mmPerPx: mmpp0 });
+    var heads = {};
+    ['R', 'L'].forEach(function (sd) { if (hm[sd]) heads[sd] = { cx: hm[sd].cx, cy: hm[sd].cy, r: hm[sd].r, conf: 1, manual: true }; else if (det) { heads[sd] = det[sd]; var hp = headPts(det[sd], sd); Object.keys(hp).forEach(function (k) { put(k, hp[k], det[sd].conf); }); } });
+    if (!heads.R || !heads.L) { out.notes.push('noHeads'); out.ms = Date.now() - t0; return out; }
+    out.heads = heads;
+    // calibration sphere (only when no scale is active and no ball points)
+    // calibration sphere: searched whenever no ball points exist (also with DICOM spacing: a detected sphere calibrates better than an assumed magnification)
+    if (!['B1', 'B2', 'B3'].every(function (k) { return okP(have[k]); }) && o.ball !== false) {
+      var b = findBall(im, Wk, heads, { mmPerPx: mmpp0, ballMm: o.ballMm || 25 });
+      if (b) { out.ball = b; [30, 150, 270].forEach(function (a, i) { put('B' + (i + 1), { x: b.cx + b.r * Math.cos(a / D), y: b.cy + b.r * Math.sin(a / D) }, b.conf); }); } else out.notes.push('noBall');
+    }
+    var mmpp = mmpp0, src = mmpp0 ? 'given' : null; if (out.ball && o.calSrc !== 'ball') { mmpp = (o.ballMm || 25) / (2 * out.ball.r); src = 'ball'; }
+    if (!mmpp) { var bh = ['B1', 'B2', 'B3'].every(function (k) { return okP(have[k]); }) ? fitC(have, ['B1', 'B2', 'B3']) : null; if (bh) { mmpp = (o.ballMm || 25) / (2 * bh.r); src = 'ball'; } }
+    if (!mmpp) { mmpp = HEAD_MM / (heads.R.r + heads.L.r); src = 'est'; out.notes.push('scaleEst'); }
+    out.scale = { mmPerPx: mmpp, src: src };
+    ['R', 'L'].forEach(function (sd) {
+      var hd = heads[sd], tdK = 'T' + sd, ltK = 'LT' + sd, f1K = 'F' + sd + '1', f2K = 'F' + sd + '2';
+      if (!okP(have[tdK])) { var td = findTeardrop(im, hd, sd); if (td) put(tdK, td, td.conf * Math.min(1, hd.conf + 0.3)); else out.notes.push('noTeardrop' + sd); }
+      // axis: doctor's F1/F2 win, else the shaft line
+      var ax = null, shaft = null;
+      if (okP(have[f1K]) && okP(have[f2K])) ax = axisFrame(have[f1K], have[f2K], sd);
+      else { shaft = findShaft(im, hd, sd); if (shaft) ax = axisFrame(shaft.at(shaft.yTop), shaft.at(shaft.yBot), sd); }
+      if (!ax) { out.notes.push('noShaft' + sd); return; }
+      var lt = okP(have[ltK]) ? { x: have[ltK].x, y: have[ltK].y, conf: 1 } : findLT(im, hd, sd, ax);
+      if (!lt) { out.notes.push('noLT' + sd); return; }
+      if (!okP(have[ltK])) put(ltK, lt, lt.conf);
+      var sLT = ax.s(lt);
+      if (shaft && !(okP(have[f1K]) && okP(have[f2K]))) { // refit the shaft below the metaphysis and place F1 / F2 on the canal centre line
+        var s2 = findShaft(im, hd, sd, ax.pt(sLT + 25 / mmpp).y) || shaft; ax = axisFrame(s2.at(s2.yTop), s2.at(s2.yBot), sd); sLT = ax.s(lt);
+        var sBot = ax.s(s2.at(s2.yBot)), sA = sLT + Math.max(25 / mmpp, 0.8 * hd.r), sB = Math.max(sA + 40 / mmpp, Math.min(sBot, sLT + 110 / mmpp));
+        var cf = clamp(0.4 + 0.6 * clamp(s2.n / 25, 0, 1) - 2 * Math.max(0, s2.rms / hd.r - 0.04), 0, 1); put(f1K, ax.pt(sA), cf); put(f2K, ax.pt(sB), cf);
+        ax = axisFrame(P(f1K), P(f2K), sd); sLT = ax.s(lt);
+      }
+      var tp = { canal: null, AR: null }; out.tpl[sd] = tp;
+      var ar = findAR(im, hd, sd); if (ar) { tp.AR = { x: Math.round(ar.x * 10) / 10, y: Math.round(ar.y * 10) / 10 }; tp.ARconf = Math.round(ar.conf * 100) / 100; } else out.notes.push('noAR' + sd);
+      var cn = findCanal(im, ax, sLT, mmpp, hd.r, o.levels);
+      if (cn) { tp.canal = cn.map(function (l) { return { j: l.j, z: l.z, w: Math.round(l.w * 100) / 100, M: { x: Math.round(l.M.x * 10) / 10, y: Math.round(l.M.y * 10) / 10 }, L: { x: Math.round(l.L.x * 10) / 10, y: Math.round(l.L.y * 10) / 10 }, conf: Math.round(l.conf * 100) / 100 }; }); }
+      else out.notes.push('noCanal' + sd);
+    });
+    out.ok = true; out.ms = Date.now() - t0; return out;
+  }
+  /** Canal edges only (re-run after the scale changes, or for given anchors). pts must hold F1/F2 + LT of the side. */
+  function canalOnly(input, pts, sd, mmpp, levels) { var im = image(input), F1 = pts['F' + sd + '1'], F2 = pts['F' + sd + '2'], lt = pts['LT' + sd]; if (!okP(F1) || !okP(F2) || !okP(lt) || !(mmpp > 0)) return null;
+    var hc = fitC(pts, ['H' + sd + '1', 'H' + sd + '2', 'H' + sd + '3']), r = hc ? hc.r : 24 / mmpp, ax = axisFrame(F1, F2, sd); return ax ? findCanal(im, ax, ax.s(lt), mmpp, r, levels) : null; }
+  /** Lateral acetabular margin only (for anchors placed by the doctor). */
+  function arOnly(input, pts, sd) { var hc = fitC(pts, ['H' + sd + '1', 'H' + sd + '2', 'H' + sd + '3']); return hc ? findAR(image(input), { cx: hc.cx, cy: hc.cy, r: hc.r }, sd) : null; }
+  root.OrthoTHAAuto = { VERSION: VERSION, detect: detect, canalOnly: canalOnly, arOnly: arOnly, _: { image: image, work: work, findHeads: findHeads, findBall: findBall, findTeardrop: findTeardrop, findShaft: findShaft, findLT: findLT, findAR: findAR, findCanal: findCanal, axisFrame: axisFrame } };
+})(typeof window !== 'undefined' ? window : globalThis);
+</script>
 <script id="ortho-xray-tha-systems">
 // ===== OrthoThessaly · 🦿 THA templating: manufacturer SIZE TABLES (data only; registered with OrthoTHAPlan.addSystem) =====
 // Every cup outer-diameter range, stem size, length, offset, vertical height / neck height / leg length, neck length, neck-shaft angle and head offset below is
@@ -23117,6 +23468,9 @@ window.OrthoQRGen = qrcode; })();
 // 3 levels, optional acetabular outline. Cup (outer Ø, inclination) and stem (size, offset, head offset, osteotomy height) are GENERIC outlines drawn at
 // calibrated mm size, draggable / keyboard-nudged, with undo. Values + reference ranges only (no interpretation). Saved inside the THA study
 // (record.tha.plan → xray_studies.extra; no schema change); the film stays on this device. Own A4 plan sheet. Doctor-only (host renders nothing in the portal).
+// ✨ Automatic landmark placement (src/xray/xray-tha-auto.js, classical image analysis IN THE BROWSER, nothing uploaded): runs once when a fresh film is
+// opened here, and on demand («✨ Αυτόματη τοποθέτηση σημείων» = only the missing points, existing ones are anchors and never moved; «↻ … όλα» = re-detect
+// every landmark). One undo step; never confirms; low-confidence proposals ringed; the operated side's lateral margin + canal edges follow a side switch.
 (function () {
   'use strict';
   var PL = window.OrthoTHAPlan, T0 = window.OrthoTHA; if (!PL || !T0) return;
@@ -23136,6 +23490,9 @@ window.OrthoQRGen = qrcode; })();
       hint: 'Χρησιμοποιεί την προεγχειρητική AP pelvis και τα σημεία του ① Pre-op (ίδια μελέτη).', noFilm: 'Δεν έχει ανοιχτεί προεγχειρητική AP pelvis',
       steps: ['Επιλέξτε ασθενή (πάνω, «Ασθενής») και την πλευρά της επέμβασης.', 'Ανεβάστε ή επικολλήστε την προεγχειρητική AP pelvis (PNG, JPEG, DICOM), ιδανικά με σφαίρα βαθμονόμησης.', 'Βαθμονομήστε και τοποθετήστε τα σημεία αναφοράς που ζητούνται.', 'Τοποθετήστε cup και stem, ελέγξτε τις τιμές, αποθηκεύστε και εκτυπώστε το σχέδιο.'],
       needSide: 'Επιλέξτε πρώτα την πλευρά της επέμβασης (Δεξιά / Αριστερά).', allSet: 'Όλα τα σημεία έχουν τοποθετηθεί· σύρετε ένα σημείο για διόρθωση.',
+      auto: '✨ Αυτόματη τοποθέτηση σημείων', autoT: 'Τοποθετεί αυτόματα όσα σημεία λείπουν· τα σημεία που έχετε ήδη βάλει δεν μετακινούνται. Η ανάλυση γίνεται μόνο σε αυτή τη συσκευή.', autoAll: '↻ Εκ νέου αυτόματα (όλα τα σημεία)', autoAllT: 'Ξαναβρίσκει αυτόματα όλα τα σημεία (και όσα έχετε μετακινήσει)· με «Αναίρεση» επιστρέφουν.',
+      autoBusy: '⏳ Αυτόματη αναζήτηση σημείων…', autoDone: '✨ Αυτόματη τοποθέτηση σημείων — ελέγξτε και σύρετε όποιο σημείο χρειάζεται διόρθωση.', autoN: '{n} σημεία τοποθετήθηκαν.', autoNone: 'Δεν βρέθηκαν σημεία για αυτόματη τοποθέτηση· τοποθετήστε τα χειροκίνητα.', autoLow: 'Ελέγξτε ιδιαίτερα (κύκλος με διακεκομμένη γραμμή): {k}.', autoMiss: 'Δεν εντοπίστηκαν: {k} — τοποθετήστε τα χειροκίνητα.',
+      autoNoBall: 'Δεν εντοπίστηκε σφαίρα βαθμονόμησης.', autoEst: 'Τα επίπεδα του αυλού τοποθετήθηκαν με εκτιμώμενη κλίμακα (από τη διάμετρο της κεφαλής) και θα προσαρμοστούν μόλις οριστεί βαθμονόμηση.', autoSide: 'Επιλέξτε πλευρά για το πλάγιο χείλος της κοτύλης και τον αυλό.', autoPlan: 'Τοποθετήθηκαν αρχικό cup και stem για να τα σύρετε.', autoErr: 'Η αυτόματη τοποθέτηση δεν ολοκληρώθηκε· τοποθετήστε τα σημεία χειροκίνητα.', autoUndo: 'Αναίρεση: «↶ Αναίρεση» ή Ctrl+Z.',
       n_TR: 'Teardrop R', n_TL: 'Teardrop L', n_LTR: 'Lesser trochanter R', n_LTL: 'Lesser trochanter L', n_HR: 'Femoral head R · {i}', n_HL: 'Femoral head L · {i}', n_FR1: 'Femoral axis R · κεντρικά', n_FR2: 'Femoral axis R · περιφερικά', n_FL1: 'Femoral axis L · κεντρικά', n_FL2: 'Femoral axis L · περιφερικά', n_B: 'Σφαίρα · {i}', n_CAL1: 'Χάρακας 1', n_CAL2: 'Χάρακας 2', n_ISR: 'Ischial tuberosity R', n_ISL: 'Ischial tuberosity L',
       n_AR: 'Lateral acetabular margin', n_A: 'Κοτύλη · {i}', n_K1M: 'Αυλός LT · έσω', n_K1L: 'Αυλός LT · έξω', n_K2M: 'Αυλός +20 · έσω', n_K2L: 'Αυλός +20 · έξω', n_K3M: 'Αυλός +80 · έσω', n_K3L: 'Αυλός +80 · έξω',
       p_TR: 'Teardrop (R): το κατώτερο σημείο', p_TL: 'Teardrop (L): το κατώτερο σημείο', p_LTR: 'Lesser trochanter (R): η κορυφή', p_LTL: 'Lesser trochanter (L): η κορυφή', p_HR: 'Femoral head (R): σημείο {i} στο περίγραμμα της κεφαλής', p_HL: 'Femoral head (L): σημείο {i} στο περίγραμμα της κεφαλής',
@@ -23173,6 +23530,9 @@ window.OrthoQRGen = qrcode; })();
       hint: 'Uses the pre-op AP pelvis and the points of ① Pre-op (same study).', noFilm: 'No pre-op AP pelvis opened',
       steps: ['Select a patient (top, «Patient») and the operated side.', 'Upload or paste the pre-op AP pelvis (PNG, JPEG, DICOM), ideally with a calibration ball.', 'Calibrate and place the requested reference points.', 'Place cup and stem, check the values, save and print the plan.'],
       needSide: 'Select the operated side first (Right / Left).', allSet: 'All points placed; drag a point to correct it.',
+      auto: '✨ Automatic landmark placement', autoT: 'Places the missing points automatically; points you already placed are not moved. The analysis runs on this device only.', autoAll: '↻ Re-detect all points', autoAllT: 'Re-detects every point automatically (also the ones you moved); «Undo» brings them back.',
+      autoBusy: '⏳ Searching for landmarks…', autoDone: '✨ Automatic landmark placement — check and drag any point that needs correction.', autoN: '{n} points placed.', autoNone: 'No points could be placed automatically; place them manually.', autoLow: 'Check in particular (dashed ring): {k}.', autoMiss: 'Not found: {k} — place them manually.',
+      autoNoBall: 'No calibration sphere found.', autoEst: 'The canal levels were placed with an estimated scale (from the head diameter) and will be adjusted once a calibration is set.', autoSide: 'Select the side for the lateral acetabular margin and the canal.', autoPlan: 'An initial cup and stem were placed for you to drag.', autoErr: 'Automatic placement did not complete; place the points manually.', autoUndo: 'Undo: «↶ Undo» or Ctrl+Z.',
       n_TR: 'Teardrop R', n_TL: 'Teardrop L', n_LTR: 'Lesser trochanter R', n_LTL: 'Lesser trochanter L', n_HR: 'Femoral head R · {i}', n_HL: 'Femoral head L · {i}', n_FR1: 'Femoral axis R · proximal', n_FR2: 'Femoral axis R · distal', n_FL1: 'Femoral axis L · proximal', n_FL2: 'Femoral axis L · distal', n_B: 'Ball · {i}', n_CAL1: 'Ruler 1', n_CAL2: 'Ruler 2', n_ISR: 'Ischial tuberosity R', n_ISL: 'Ischial tuberosity L',
       n_AR: 'Lateral acetabular margin', n_A: 'Acetabulum · {i}', n_K1M: 'Canal LT · medial', n_K1L: 'Canal LT · lateral', n_K2M: 'Canal +20 · medial', n_K2L: 'Canal +20 · lateral', n_K3M: 'Canal +80 · medial', n_K3L: 'Canal +80 · lateral',
       p_TR: 'Teardrop (R): the lowest point', p_TL: 'Teardrop (L): the lowest point', p_LTR: 'Lesser trochanter (R): the tip', p_LTL: 'Lesser trochanter (L): the tip', p_HR: 'Femoral head (R): point {i} on the head outline', p_HL: 'Femoral head (L): point {i} on the head outline',
@@ -23213,7 +23573,7 @@ window.OrthoQRGen = qrcode; })();
   var H = function () { return window.__xtha; }, U = function () { return H() && H().state; }, API = function () { return window.__orthoProms; };
   var pre = function () { return U().v.pre; }, side = function () { var s = U() && U().side; return s === 'R' || s === 'L' ? s : ''; };
   var pid = function () { var x = window.__xray, s = x && x.state; return (s && s.pid) || ''; };
-  var st0 = function () { return { pts: {}, cup: null, stem: null, calMode: 'auto', mag: PL.DEF.mag, sel: null, pick: null, lv: null, lvImg: null, hist: [], optA: false, msg: '', filmId: null, cupSys: 'generic', stemSys: 'generic', roi: false, last: null }; };
+  var st0 = function () { return { pts: {}, cup: null, stem: null, calMode: 'auto', mag: PL.DEF.mag, sel: null, pick: null, lv: null, lvImg: null, hist: [], optA: false, msg: '', filmId: null, cupSys: 'generic', stemSys: 'generic', roi: false, last: null, auto: null, autos: {}, autoBusy: false, autoFilm: null, autoNote: null, bySide: {}, sideSeen: null }; };
   var st = st0();
   // ---------- model ----------
   function syncFilm() { var v = pre(); if (st.filmId !== v.filmId) { var keep = { calMode: st.calMode, mag: st.mag }; st = st0(); st.calMode = keep.calMode; st.mag = keep.mag; st.filmId = v.filmId; } }
@@ -23231,9 +23591,11 @@ window.OrthoQRGen = qrcode; })();
   function nextPt() { if (st.pick && !getPt(st.pick)) return st.pick; return missing()[0] || null; }
   function afterPlace(k) { var m = { B1: 'B2', B2: 'B3', CAL1: 'CAL2', A1: 'A2', A2: 'A3' }; return m[k] && !getPt(m[k]) ? m[k] : null; }
   // ---------- history (undo) ----------
-  function snap() { return JSON.stringify({ p: st.pts, q: pre().pts, c: st.cup, s: st.stem, cs: st.cupSys, ss: st.stemSys }); }
+  function snap() { return JSON.stringify({ p: st.pts, q: pre().pts, c: st.cup, s: st.stem, cs: st.cupSys, ss: st.stemSys, sd: U().side || '', bs: st.bySide, ai: st.auto ? st.auto.id : 0, ak: st.auto ? st.auto.kEst : null }); }
   function push() { var s = snap(); if (st.hist[st.hist.length - 1] !== s) st.hist.push(s); if (st.hist.length > 60) st.hist.shift(); }
-  function undo() { var s = st.hist.pop(); if (!s) return false; var o = JSON.parse(s); var qChanged = JSON.stringify(pre().pts) !== JSON.stringify(o.q); st.pts = o.p; pre().pts = o.q; st.cup = o.c; st.stem = o.s; if (o.cs) st.cupSys = o.cs; if (o.ss) st.stemSys = o.ss; if (qChanged) U().confirmed = null; st.sel = null; rerender(); return true; }
+  function undo() { var s = st.hist.pop(); if (!s) return false; var o = JSON.parse(s); var qChanged = JSON.stringify(pre().pts) !== JSON.stringify(o.q); st.pts = o.p; pre().pts = o.q; st.cup = o.c; st.stem = o.s; if (o.cs) st.cupSys = o.cs; if (o.ss) st.stemSys = o.ss; if (qChanged) U().confirmed = null;
+    if (o.sd != null && o.sd !== (U().side || '')) { U().side = o.sd; U().confirmed = null; } st.sideSeen = U().side || ''; if (o.bs) st.bySide = o.bs; if (o.ai !== undefined) st.auto = o.ai ? st.autos[o.ai] || null : null; // undoing the automatic step also forgets its proposals
+    if (st.auto && o.ak !== undefined) st.auto.kEst = o.ak; st.autoNote = null; st.sel = null; rerender(); return true; }
   // ---------- actions ----------
   function placeCup() { var c = cal(), d = PL.defaultCup(merged(), c, side(), st.cupSys); if (!d) { say(t('needCupFr')); return false; } push(); st.cup = d; st.sel = 'cup'; st.lv = null; st.roi = true; rerender(); return true; }
   function natAbove(r) { var n = r.meas && r.meas[side()], fm = r.fem; if (!n || !n.cor || !fm || fm.sLT == null) return null; var c = PL.mmP(n.cor, r.cal); return fm.sLT - ((c.x - fm.F1.x) * fm.a.x + (c.y - fm.F1.y) * fm.a.y); }
@@ -23256,6 +23618,66 @@ window.OrthoQRGen = qrcode; })();
   function setHeadD(d) { if (!st.stem) return; var hs = PL.headOffsets(st.stemSys, d).map(function (o) { return o.mm; }), h = +st.stem.head; setStem({ headD: d, head: hs.indexOf(h) >= 0 ? h : hs.reduce(function (b, x) { return Math.abs(x - h) < Math.abs(b - h) ? x : b; }, hs[0]) }); }
   function lld0() { if (!st.stem) return null; var o = PL.solveLld(input(), 0); if (!o || !isFinite(o.osteo)) { say(t('noSol')); return null; } setStem({ size: o.size, osteo: o.osteo }); return st.stem.osteo; }
   function resetPlan() { push(); st.cup = null; st.stem = null; st.sel = null; rerender(); }
+  // ---------- ✨ automatic landmark placement (local image analysis; the film never leaves this device) ----------
+  var AU = function () { return window.OrthoTHAAuto || null; };
+  var TPLK = ['AR', 'K1M', 'K1L', 'K2M', 'K2L', 'K3M', 'K3L'], PREK = ['TR', 'TL', 'LTR', 'LTL', 'HR1', 'HR2', 'HR3', 'HL1', 'HL2', 'HL3', 'FR1', 'FR2', 'FL1', 'FL2'];
+  var same = function (a, b) { return !!a && !!b && Math.abs(a.x - b.x) < 0.05 && Math.abs(a.y - b.y) < 0.05; };
+  /** grey pixels of the pre-op film (canvas / image already in memory) */
+  function pixels(v) { var c = document.createElement('canvas'); c.width = v.W; c.height = v.H; var g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(v.img, 0, 0); return { W: v.W, H: v.H, rgba: g.getImageData(0, 0, v.W, v.H).data }; }
+  /** templating points of side sd from the last detection (lateral margin + canal levels); only missing ones unless all */
+  function placeTpl(sd, all) { var a = st.auto, tp = a && a.res.tpl[sd], n = 0; if (!tp) return 0;
+    if (tp.AR && (all || !st.pts.AR)) { st.pts.AR = { x: tp.AR.x, y: tp.AR.y }; a.placed.AR = st.pts.AR; a.conf.AR = tp.ARconf; n++; }
+    (tp.canal || []).forEach(function (l) { var kM = 'K' + l.j + 'M', kL = 'K' + l.j + 'L'; if (all || (!st.pts[kM] && !st.pts[kL])) { st.pts[kM] = { x: l.M.x, y: l.M.y }; st.pts[kL] = { x: l.L.x, y: l.L.y }; a.placed[kM] = st.pts[kM]; a.placed[kL] = st.pts[kL]; a.conf[kM] = a.conf[kL] = l.conf; n += 2; } });
+    if (tp.canal) a.kEst = a.res.scale && a.res.scale.src === 'est' ? sd : null; return n; }
+  /** initial cup (native centre of rotation) + stem (canal-fill size) once the landmarks and a scale exist — a starting template to drag */
+  function initPlan() { var sd = side(), c = cal(); if (!sd || !(c.mmPerPx > 0)) return false; var did = false;
+    if (!st.cup) { var d = PL.defaultCup(merged(), c, sd, st.cupSys); if (d) { st.cup = d; did = true; } }
+    if (!st.stem) { var r = evalNow(); if (r.fem && r.fem.sLT != null && r.scaled && r.canal && r.canal.length === 3) { st.stem = PL.defaultStem(r.canal, st.stemSys, natAbove(r)); did = true; } }
+    return did; }
+  /** mode 'fill' = only missing points (existing points are anchors, never moved) · 'all' = re-detect every landmark (ball / ruler points kept) → Promise */
+  function runAuto(mode, onLoad) {
+    var v = pre(), A = AU(); if (!v.img || !A || st.autoBusy) return Promise.resolve(false);
+    st.autoBusy = true; st.autoNote = null; st.msg = ''; rerender(); var film = v.filmId;
+    return new Promise(function (done) { setTimeout(function () { var ok = false;
+      try {
+        if (pre() !== v || v.filmId !== film || !v.img) { done(false); return; }
+        var c = cal(), keep = {}, m = merged(), useBall = st.calMode === 'auto' || st.calMode === 'ball';
+        Object.keys(m).forEach(function (k) { if (mode !== 'all' || /^(B\d|CAL\d|IS[RL]|A\d)$/.test(k)) keep[k] = m[k]; });
+        var res = A.detect(pixels(v), { pts: keep, mmPerPx: c.mmPerPx > 0 ? c.mmPerPx : null, ballMm: v.ballMm, ball: useBall && c.source !== 'ruler', calSrc: c.source });
+        push(); var aid = Object.keys(st.autos).length + 1, a = st.auto = st.autos[aid] = { id: aid, filmId: film, res: res, placed: {}, conf: {}, kEst: null }, n = 0, sd = side();
+        if (mode === 'all') { TPLK.forEach(function (k) { delete st.pts[k]; }); st.bySide = {}; }
+        Object.keys(res.pts).forEach(function (k) { if (/^B\d$/.test(k) && !useBall) return; if (mode === 'all' || !getPt(k)) { setPt(k, res.pts[k]); a.placed[k] = res.pts[k]; a.conf[k] = res.conf[k]; n++; } });
+        if (sd) n += placeTpl(sd, mode === 'all');
+        var plan = res.ok && sd ? initPlan() : false; if (n || plan) U().confirmed = null;
+        var low = Object.keys(a.placed).filter(function (k) { return a.conf[k] != null && a.conf[k] < 0.6; }), miss = seq().filter(function (k) { return !getPt(k); }), nb = res.notes.indexOf('noBall') >= 0 && ['ball', 'ruler', 'demo'].indexOf(cal().source) < 0;
+        st.autoNote = { n: n, low: low, miss: miss, noBall: nb, est: !!a.kEst, side: !sd, plan: plan, fail: !res.ok, onLoad: !!onLoad };
+        if (!n && !plan) { st.hist.pop(); } // nothing changed → no empty undo step
+        st.pick = null; st.sel = null; st.lv = null; ok = true;
+      } catch (e) { st.autoNote = { err: true }; if (window.console) console.warn('tha-auto', e); }
+      st.autoBusy = false; rerender(); done(ok); }, 30); });
+  }
+  /** side switch (button or host): the templating points / cup / stem belong to one side → stash them and bring the other side's (or its auto proposal) */
+  function sideChanged(os, ns) {
+    if (os) st.bySide[os] = { pts: st.pts, cup: st.cup, stem: st.stem }; var b = st.bySide[ns];
+    if (os && b) { st.pts = b.pts; st.cup = b.cup; st.stem = b.stem; delete st.bySide[ns]; }
+    else if (os) { st.pts = {}; st.cup = null; st.stem = null; }
+    if (ns && st.auto && st.auto.filmId === pre().filmId && (!b || !os)) { var n = placeTpl(ns, false); if (n) { var pl = initPlan(); st.autoNote = st.autoNote ? Object.assign({}, st.autoNote, { side: false, n: (st.autoNote.n || 0) + n, plan: pl || st.autoNote.plan, est: !!st.auto.kEst, miss: seq().filter(function (k) { return !getPt(k); }) }) : null; } }
+  }
+  /** canal levels placed with an ESTIMATED scale → re-detected once a real calibration exists (if the doctor has not moved them) */
+  function refreshK() { var a = st.auto, sd = side(), c = cal(), A = AU(); if (!a || !a.kEst || a.kEst !== sd || !(c.mmPerPx > 0) || !A || a.filmId !== pre().filmId) return false;
+    var ks = TPLK.slice(1), un = ks.every(function (k) { return same(st.pts[k], a.placed[k]); }); a.kEst = null; if (!un) return false;
+    try { var cn = A.canalOnly(pixels(pre()), merged(), sd, c.mmPerPx); if (!cn) return false; push(); cn.forEach(function (l) { var kM = 'K' + l.j + 'M', kL = 'K' + l.j + 'L'; st.pts[kM] = a.placed[kM] = { x: Math.round(l.M.x * 10) / 10, y: Math.round(l.M.y * 10) / 10 }; st.pts[kL] = a.placed[kL] = { x: Math.round(l.L.x * 10) / 10, y: Math.round(l.L.y * 10) / 10 }; a.conf[kM] = a.conf[kL] = l.conf; });
+      initPlan(); if (st.autoNote) st.autoNote.est = false; return true; } catch (e) { return false; } }
+  function autoNoteHtml() { var a = st.autoNote; if (st.autoBusy) return '<p class="small thpauto" id="thpAutoNote" role="status">' + esc(t('autoBusy')) + '</p>'; if (!a) return '';
+    if (a.err) return '<p class="small thpwarn" id="thpAutoNote" role="status">' + esc(t('autoErr')) + '</p>';
+    var L = [esc(a.n || a.plan ? t('autoDone') : t('autoNone'))]; if (a.n) L.push(esc(fmt(t('autoN'), { n: a.n })));
+    if (a.low && a.low.length) L.push(esc(fmt(t('autoLow'), { k: a.low.map(function (k) { return nm('n_', k); }).join(', ') })));
+    if (a.miss && a.miss.length) L.push(esc(fmt(t('autoMiss'), { k: a.miss.map(function (k) { return nm('n_', k); }).join(', ') })));
+    if (a.noBall) L.push(esc(t('autoNoBall'))); if (a.est) L.push(esc(t('autoEst'))); if (a.side) L.push(esc(t('autoSide'))); if (a.plan) L.push(esc(t('autoPlan'))); if (a.n || a.plan) L.push('<span class="muted">' + esc(t('autoUndo')) + '</span>');
+    return '<p class="small thpauto" id="thpAutoNote" role="status">' + L.join(' ') + '</p>'; }
+  function autoBtns() { if (!AU()) return ''; var mi = missing().length, any = Object.keys(pre().pts).length + Object.keys(st.pts).length > 0, dis = st.autoBusy ? ' disabled' : '';
+    return '<div class="row thpautorow">' + (mi || !any || !side() ? '<button id="thpAuto" class="small primary" title="' + esc(t('autoT')) + '"' + dis + '>' + esc(t('auto')) + '</button>' : '') +
+      (any ? '<button id="thpAutoAll" class="small" title="' + esc(t('autoAllT')) + '"' + dis + '>' + esc(t('autoAll')) + '</button>' : '') + '</div>'; }
   function say(s) { st.msg = s; var e = $('thpMsg'); if (e) e.textContent = s; }
   function rerender() { st.msg = st.msg || ''; if (H()) H().renderNow(); }
   // ---------- HTML ----------
@@ -23365,7 +23787,12 @@ window.OrthoQRGen = qrcode; })();
   function liveTxt(r) { var a = []; if (r.cup) a.push('Cup ' + (PL.cupSys(st.cupSys).generic ? '' : PL.cupSys(st.cupSys).short + ' ') + r.cup.size + ' mm, ' + f1(r.cup.inc) + '°'); if (r.stem) a.push('Stem ' + (PL.stemSys(st.stemSys).generic ? r.stem.size + ' ' + t('off_' + r.stem.off) : PL.stemSys(st.stemSys).short + ' ' + r.stem.size) + ', head ' + sg(r.stem.head)); if (r.pred) a.push('LLD ' + sg(r.pred.lldPost) + ' mm, ΔGO ' + sg(r.pred.dGoCt) + ' mm'); return a.join(' · '); }
   /** Section ③ body (editor + panel), called by the host renderNow. */
   function html() {
-    syncFilm(); var v = pre(), P = pid(), u = U(), r = evalNow();
+    syncFilm(); var v = pre(), P = pid(), u = U();
+    if (st.sideSeen !== side()) { if (st.sideSeen !== null) sideChanged(st.sideSeen, side()); st.sideSeen = side(); }
+    // a fresh film opened here (no points yet, not the DEMO) → automatic landmark placement once
+    if (v.img && !v.demo && AU() && st.autoFilm !== v.filmId && !Object.keys(v.pts).length && !Object.keys(st.pts).length) { st.autoFilm = v.filmId; st.autoBusy = true; setTimeout(function () { st.autoBusy = false; runAuto('fill', true); }, 0); }
+    else if (v.img) st.autoFilm = st.autoFilm || v.filmId;
+    refreshK(); var r = evalNow();
     if (!v.img) return '<div class="card xhempty" id="thpEmpty"><h3>' + esc(t('noFilm')) + '</h3><ol class="xhsteps">' + t('steps').map(function (x, i) { var dn = (i === 0 && P && side()) || (i === 1 && v.img); return '<li class="' + (dn ? 'done' : '') + '">' + esc(x) + '</li>'; }).join('') + '</ol><p class="small muted">' + esc(t('hint')) + '</p>' + sideHtml() + '</div>';
     var nx = nextPt(), mi = missing();
     var prompt = !side() ? '<p class="xhprompt" id="thpPrompt" data-k="">👉 ' + esc(t('needSide')) + '</p>' : nx ? '<p class="xhprompt" id="thpPrompt" data-k="' + nx + '">👉 ' + esc(nm('p_', nx)) + '</p>' : '<p class="small muted" id="thpPrompt" data-k="">✓ ' + esc(t('allSet')) + '</p>';
@@ -23374,7 +23801,7 @@ window.OrthoQRGen = qrcode; })();
     var tools = '<div class="row xhzoom"><button id="thpZin" class="small" aria-label="' + esc(t('zin')) + '">＋</button><button id="thpZout" class="small" aria-label="' + esc(t('zout')) + '">－</button><button id="thpZfit" class="small" aria-label="' + esc(t('zfit')) + '">⤢</button><button id="thpZroi" class="small">' + esc(t('zroi')) + '</button>' +
       '<button id="thpUndo" class="small"' + (st.hist.length ? '' : ' disabled') + '>' + esc(t('undo')) + '</button>' + (st.sel && st.sel !== 'cup' && st.sel !== 'stem' && getPt(st.sel) ? '<button id="thpDel" class="small">' + esc(t('del')) + ' · ' + esc(nm('n_', st.sel)) + '</button>' : '') +
       '<button id="thpReset" class="small"' + (st.cup || st.stem ? '' : ' disabled') + '>' + esc(t('resetPlan')) + '</button>' + (selTxt ? '<span class="small muted" id="thpSel">' + esc(selTxt) + '</span>' : '') + '</div>';
-    var editor = '<div class="card xhedit" id="thpEditor">' + (u.recId ? '<p class="small muted">✏️ ' + esc(lang() === 'en' ? 'Editing a saved study' : 'Επεξεργασία αποθηκευμένης μελέτης') + '</p>' : '') + prompt + chips + tools +
+    var editor = '<div class="card xhedit" id="thpEditor">' + (u.recId ? '<p class="small muted">✏️ ' + esc(lang() === 'en' ? 'Editing a saved study' : 'Επεξεργασία αποθηκευμένης μελέτης') + '</p>' : '') + autoBtns() + autoNoteHtml() + prompt + chips + tools +
       '<div class="xhlmwrap"><canvas id="thpCv" tabindex="0" role="img" aria-label="' + esc(t('cvLab')) + '" aria-describedby="thpLive thpKeys"></canvas></div><p class="small" id="thpLive" aria-live="polite"><span class="sr-only">' + esc(t('liveLab')) + ': </span>' + esc(liveTxt(r)) + '</p>' +
       '<p class="muted small">' + esc(t('help')) + '</p><p class="muted small" id="thpKeys">' + esc(t('keys')) + '</p>' + calHtml(r) + '</div>';
     var act = '<div class="row xhact">' + (u.confirmed ? '<span class="xhok small" id="thpConfd">✔ ' + esc(t('conf')) + '</span>' : '<button id="thpConfirm" class="primary">' + esc(t('confirm')) + '</button>') + '<button id="thpSave"' + (P ? '' : ' disabled') + '>' + esc(t('save')) + '</button><button id="thpPrint"' + (r.ok ? '' : ' disabled') + '>' + esc(t('print')) + '</button></div>' +
@@ -23387,7 +23814,8 @@ window.OrthoQRGen = qrcode; })();
   // ---------- bind ----------
   function bind() {
     var on = function (id, f) { var e = $(id); if (e) e.onclick = f; }, numIn = function (id, f) { var e = $(id); if (e) e.onchange = function () { var x = +String(this.value).replace(',', '.'); if (isFinite(x)) f(x); }; };
-    document.querySelectorAll('[data-thpside]').forEach(function (b) { b.onclick = function () { U().side = b.dataset.thpside; U().confirmed = null; st.pick = null; rerender(); }; });
+    document.querySelectorAll('[data-thpside]').forEach(function (b) { b.onclick = function () { if (b.dataset.thpside === side()) return; push(); U().side = b.dataset.thpside; U().confirmed = null; st.pick = null; st.sel = null; rerender(); }; });
+    on('thpAuto', function () { runAuto('fill'); }); on('thpAutoAll', function () { runAuto('all'); });
     if ($('thpDate')) $('thpDate').onchange = function () { pre().date = this.value || today(); };
     document.querySelectorAll('[data-thppick]').forEach(function (b) { b.onclick = function () { st.pick = b.dataset.thppick; st.sel = null; rerender(); }; });
     if ($('thpCalMode')) $('thpCalMode').onchange = function () { st.calMode = this.value; rerender(); };
@@ -23459,7 +23887,8 @@ window.OrthoQRGen = qrcode; })();
     if (r.pred && r.pred.lldPost != null) { // result box, bottom-left (keeps the hip itself free of text)
       var s5 = 'LLD → ' + ap + sg(r.pred.lldPost) + ' mm' + (r.pred.dGoCt != null ? ' · ΔGO ' + ap + sg(r.pred.dGoCt) + ' mm' : ''); g.save(); g.font = '700 12px system-ui,sans-serif'; var w5 = g.measureText(s5).width + 14; g.fillStyle = 'rgba(15,23,42,.82)'; g.fillRect(6, h - 28, w5, 22); g.fillStyle = '#fff'; g.fillText(s5, 13, h - 12); g.restore(); }
     if (p.CAL1 && p.CAL2) L(P(p.CAL1), P(p.CAL2), COL.CAL, 2);
-    allKeys().forEach(function (k) { var q = p[k]; if (!q) return; var A = P(q), sl = st.sel === k && !print; g.save(); g.beginPath(); g.arc(A.x, A.y, sl ? 8 : 5, 0, 7); g.fillStyle = colOf(k); g.fill(); g.lineWidth = 2; g.strokeStyle = '#000'; g.stroke();
+    var au = st.auto && st.auto.filmId === v.filmId ? st.auto : null;
+    allKeys().forEach(function (k) { var q = p[k]; if (!q) return; var A = P(q), sl = st.sel === k && !print; if (!print && au && au.conf[k] != null && au.conf[k] < 0.6 && same(q, au.placed[k])) { g.save(); g.strokeStyle = '#fbbf24'; g.lineWidth = 2; g.setLineDash([3, 3]); g.beginPath(); g.arc(A.x, A.y, 11, 0, 7); g.stroke(); g.restore(); } g.save(); g.beginPath(); g.arc(A.x, A.y, sl ? 8 : 5, 0, 7); g.fillStyle = colOf(k); g.fill(); g.lineWidth = 2; g.strokeStyle = '#000'; g.stroke();
       if (!print && vw.s > 0.25 && !/^(H[RL]\d|B\d|A\d|K)/.test(k)) { g.font = '600 11px system-ui,sans-serif'; g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,.85)'; g.fillStyle = '#fff'; g.strokeText(k, A.x + 8, A.y - 7); g.fillText(k, A.x + 8, A.y - 7); } g.restore(); });
     if (c.uncal || !has) { g.save(); g.font = '700 12px system-ui,sans-serif'; var s3 = !has ? (lang() === 'en' ? 'NO SCALE' : 'ΧΩΡΙΣ ΚΛΙΜΑΚΑ') : (lang() === 'en' ? '≈ NOT CALIBRATED (assumed ×' : '≈ ΧΩΡΙΣ ΒΑΘΜΟΝΟΜΗΣΗ (υποτιθέμενη ×') + num(c.mag || 0, 2) + ')'; if (c.source === 'ruler') s3 = lang() === 'en' ? '≈ RULER SCALE' : '≈ ΚΛΙΜΑΚΑ ΧΑΡΑΚΑ';
       var wq = g.measureText(s3).width + 12; g.fillStyle = 'rgba(146,64,14,.92)'; g.fillRect(w - wq - 6, 6, wq, 20); g.fillStyle = '#fff'; g.fillText(s3, w - wq, 21); g.restore(); }
@@ -23583,7 +24012,7 @@ window.OrthoQRGen = qrcode; })();
   window.addEventListener('resize', function () { if ($('thpCv')) drawCv(); });
   window.__xthaPlan = { t: t, html: html, bind: bind, toRec: toRec, fromRec: fromRec, reset: function () { st = st0(); }, headline: headline, openSheet: openSheet, closeSheet: closeSheet, loadDemo: loadDemo, synth: function (o) { return PL.synthTemplate(o); }, grayCanvas: grayCanvas,
     // test / automation hooks
-    get state() { return st; }, evaluate: evalNow, placeCup: placeCup, placeStem: placeStem, setCup: setCup, setStem: setStem, stepCup: stepCup, stepStem: stepStem, lld0: lld0, undo: undo, setPoint: function (k, p) { push(); setPt(k, p); rerender(); },
+    get state() { return st; }, evaluate: evalNow, autoRun: runAuto, placeCup: placeCup, placeStem: placeStem, setCup: setCup, setStem: setStem, stepCup: stepCup, stepStem: stepStem, lld0: lld0, undo: undo, setPoint: function (k, p) { push(); setPt(k, p); rerender(); },
     setCal: function (o) { if (o.mode) st.calMode = o.mode; if (o.mag) st.mag = o.mag; rerender(); }, select: function (k) { st.sel = k; rerender(); },
     toScreen: function (p) { var cv = $('thpCv'); if (!cv || !st.lv) return null; var b = cv.getBoundingClientRect(); return { x: b.left + p.x * st.lv.s + st.lv.tx, y: b.top + p.y * st.lv.s + st.lv.ty }; },
     cupHandle: function () { var r = st.last || evalNow(); return r.cupG ? PL.pxP(r.cupG.SL, r.cal) : null; }, stemHead: function () { var r = st.last || evalNow(); return r.stemG ? PL.pxP(r.stemG.head, r.cal) : null; }, stemMid: function () { var r = st.last || evalNow(); return r.stemG ? PL.pxP({ x: (r.stemG.O.x + r.stemG.axisTip.x) / 2, y: (r.stemG.O.y + r.stemG.axisTip.y) / 2 }, r.cal) : null; } };
