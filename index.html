@@ -22937,11 +22937,11 @@ window.OrthoQRGen = qrcode; })();
       if (!sg || sg === stem.size || seen[sg]) break; seen[stem.size] = 1; stem.size = sg; }
     return { size: stem.size, osteo: stem.osteo }; }
   /** Default cup for the operated side: Ø from the acetabular circle, else native head Ø + 6 mm, else 52; inclination 40°;
-   *  centre = acetabular circle centre, else the native centre of rotation, else medial edge at the teardrop and infero-medial rim on the inter-teardrop line. */
+   *  centre = acetabular circle centre (moved laterally if its medial rim would pass the teardrop), else the native centre of rotation, else medial edge at the teardrop and infero-medial rim on the inter-teardrop line. */
   function defaultCup(pts, cal, side, sys) {
     var fr = frame(pts, side, cal); if (!fr) return null; var ac = acetabulum(pts, cal), T = root.OrthoTHA, H = T ? T.heads(pts)[side] : null;
     var size = ac ? snapCup(ac.diam, sys) : H ? snapCup(2 * H.r * cal.mmPerPx + DEF.cupFromHead, sys) : 52, R = size / 2, th = DEF.inc / D;
-    if (ac) return { x: ac.c.x, y: ac.c.y, size: size, inc: DEF.inc };
+    if (ac) { var cm = mmP(ac.c, cal), hh = fr.h(cm); if (hh - R < 0) cm = add(cm, mul(fr.lat, R - hh)); var pc = pxP(cm, cal); return { x: pc.x, y: pc.y, size: size, inc: DEF.inc }; } // acetabular circle; medial rim not medial to the teardrop
     if (H) return { x: H.cx, y: H.cy, size: size, inc: DEF.inc }; // native centre of rotation
     var c = add(fr.T, add(mul(fr.lat, R), mul(fr.cran, R * Math.sin(th)))), p = pxP(c, cal); return { x: p.x, y: p.y, size: size, inc: DEF.inc };
   }
@@ -22989,11 +22989,19 @@ window.OrthoQRGen = qrcode; })();
       var ax = { x: F1.x + dir.x * sLT, y: F1.y + dir.y * sLT };
       tr.canal[sd] = [0, 20, 80].map(function (z, i) { var c = { x: ax.x + dir.x * z * k, y: ax.y + dir.y * z * k }, h = synthHalf(z) * k; return { j: i + 1, z: z, w: 2 * synthHalf(z), M: { x: c.x + med.x * h, y: c.y + med.y * h }, L: { x: c.x - med.x * h, y: c.y - med.y * h } }; });
       // acetabular roof (sourcil): bright arc concentric to the native head, from the lateral margin (arDeg above the lateral horizontal) to medial
-      var hc = T.fitCircle(['1', '2', '3'].map(function (i) { return P['H' + sd + i]; })), Rr = hc.r + 2.5 * k;
-      for (var a = o.arDeg; a <= 165; a += 0.25) { var t = a / D, px0 = hc.cx + sg * Math.cos(t) * Rr, py0 = hc.cy - Math.sin(t) * Rr; for (var dd = -1.4 * k; dd <= 1.4 * k; dd += 0.5) { var xq = Math.round(px0 + sg * Math.cos(t) * dd), yq = Math.round(py0 - Math.sin(t) * dd); if (xq >= 0 && yq >= 0 && xq < W && yq < H) data[yq * W + xq] = Math.max(data[yq * W + xq], 215); } }
-      var ta = o.arDeg / D; tr.AR[sd] = { x: hc.cx + sg * Math.cos(ta) * Rr, y: hc.cy - Math.sin(ta) * Rr }; tr.acR = Rr / k;
-      tr.acPts[sd] = [150, 105, 60].map(function (dg) { var t2 = dg / D; return { x: hc.cx + sg * Math.cos(t2) * Rr, y: hc.cy - Math.sin(t2) * Rr }; });
+      // optional osteoarthritis model: head migrated superolaterally (acMig mm) inside a larger socket, joint space acGap mm, thick bright sclerosis (scler)
+      var hc = T.fitCircle(['1', '2', '3'].map(function (i) { return P['H' + sd + i]; })), mg = o.acMig || { lat: 0, sup: 0 }, thk = o.scler ? 2.5 : 1.4, gap = o.acGap != null ? o.acGap : 1.1;
+      var ac = { cx: hc.cx - sg * mg.lat * k, cy: hc.cy + mg.sup * k }, Rr = Math.hypot(mg.lat, mg.sup) * k + hc.r + (gap + thk) * k, sv = o.scler ? 238 : 215;
+      for (var a = o.arDeg; a <= 165; a += 0.25) { var t = a / D, px0 = ac.cx + sg * Math.cos(t) * Rr, py0 = ac.cy - Math.sin(t) * Rr; for (var dd = -thk * k; dd <= thk * k; dd += 0.5) { var xq = Math.round(px0 + sg * Math.cos(t) * dd), yq = Math.round(py0 - Math.sin(t) * dd); if (xq >= 0 && yq >= 0 && xq < W && yq < H) data[yq * W + xq] = Math.max(data[yq * W + xq], sv); } }
+      if (o.osteophyte) { var to = o.arDeg / D; for (var oo = 0; oo < 5 * k; oo += 0.5) for (var ww = -1.5 * k; ww <= 1.5 * k; ww += 0.5) { var xo = Math.round(ac.cx + sg * Math.cos(to) * (Rr + ww) + sg * oo * 0.8), yo = Math.round(ac.cy - Math.sin(to) * (Rr + ww) + oo * 0.6); if (xo >= 0 && yo >= 0 && xo < W && yo < H) data[yo * W + xo] = Math.max(data[yo * W + xo], 150); } }
+      var ta = o.arDeg / D; tr.AR[sd] = { x: ac.cx + sg * Math.cos(ta) * Rr, y: ac.cy - Math.sin(ta) * Rr }; tr.acR = Rr / k; tr.ac = tr.ac || {}; tr.ac[sd] = { cx: ac.cx, cy: ac.cy, r: Rr };
+      tr.acPts[sd] = [150, 105, 60].map(function (dg) { var t2 = dg / D; return { x: ac.cx + sg * Math.cos(t2) * Rr, y: ac.cy - Math.sin(t2) * Rr }; });
     });
+    if (o.clinic) { // clinical-style film: compressed contrast, soft-tissue shading, non-uniform exposure, grain
+      var sd0 = (o.seed || 7) * 9301 + 49297, rn = function () { sd0 = (sd0 * 9301 + 49297) % 233280; return sd0 / 233280; }, cxm = W / 2;
+      for (var yy2 = 0; yy2 < H; yy2++) for (var xx2 = 0; xx2 < W; xx2++) { var j2 = yy2 * W + xx2, dxm = (xx2 - cxm) / (W / 2), g0 = data[j2];
+        var v2 = 62 + 0.5 * g0 + 28 * xx2 / W - 18 * yy2 / H + 22 * Math.exp(-dxm * dxm * 2.5) - 30 * Math.max(0, Math.abs(dxm) - 0.7) + (rn() + rn() + rn() - 1.5) * 2 * (o.clinic.noise || 6);
+        data[j2] = Math.max(0, Math.min(255, Math.round(v2))); } }
     s.truth.tpl = tr; s.opt = o; return s;
   }
   root.OrthoTHAPlan = { VERSION: VERSION, SYS: SYS, DEF: DEF, REF: REF, addSystem: addSystem, cupSys: cupSys, stemSys: stemSys, stemRow: stemRow, stemSizes: stemSizes, stemWidth: stemWidth,
@@ -23021,7 +23029,7 @@ window.OrthoQRGen = qrcode; })();
 // Scale for the 3 canal levels: given calibration (ball / DICOM) → detected sphere → estimate from the head diameter (flagged 'est').
 (function (root) {
   'use strict';
-  var VERSION = 'thaauto-1.0', D = 180 / Math.PI, HEAD_MM = 48;
+  var VERSION = 'thaauto-1.1', D = 180 / Math.PI, HEAD_MM = 48;
   var okP = function (p) { return !!p && isFinite(p.x) && isFinite(p.y); };
   var clamp = function (v, a, b) { return v < a ? a : v > b ? b : v; };
   var median = function (a) { if (!a.length) return 0; var b = a.slice().sort(function (p, q) { return p - q; }), m = b.length >> 1; return b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2; };
@@ -23118,28 +23126,40 @@ window.OrthoQRGen = qrcode; })();
     if (o.mmPerPx > 0) rr = [19 / o.mmPerPx * f, 32 / o.mmPerPx * f]; else rr = [0.032 * md, 0.1 * md];
     rr[0] = Math.max(6, rr[0]); rr[1] = Math.max(rr[0] + 4, rr[1]);
     var acc = hough(Wk, Math.round(rr[0]), Math.round(rr[1])), pk = peaks(acc, Wk.w, Wk.h, rr[0] * 0.6, 40);
-    // local centre search (± 3 working px) maximising the angular coverage: the Hough peak of a partly covered head is often 1–3 px off
-    var C = pk.map(function (p, i) { var b = coverage(Wk, p.x, p.y, rr[0], rr[1]), bx = p.x, by = p.y; if (i < 16) for (var dy = -3; dy <= 3; dy++) for (var dx = -3; dx <= 3; dx++) { if (!dx && !dy) continue; var cv = coverage(Wk, p.x + dx, p.y + dy, rr[0], rr[1]); if (cv.cov > b.cov) { b = cv; bx = p.x + dx; by = p.y + dy; } }
-      return { x: bx, y: by, v: p.v, r: b.r, cov: b.cov }; }).filter(function (c) { return c.r > 0 && c.cov > 0.3; });
+    // centre search per Hough peak (coarse ± 0.6·rmin, then fine): an eccentric sourcil / osteoarthritic socket pulls the Hough peak and can out-cover the
+    // head at a larger radius → the best centre is kept PER RADIUS BAND (×1.07), so the pairing below can still choose two heads of similar radius
+    var C = []; pk.forEach(function (p, i) { if (i >= 16) { var b0 = coverage(Wk, p.x, p.y, rr[0], rr[1]); if (b0.r > 0 && b0.cov > 0.3) C.push({ x: p.x, y: p.y, v: p.v, r: b0.r, cov: b0.cov }); return; }
+      var bins = {}, test = function (x, y) { var cv = coverage(Wk, x, y, rr[0], rr[1]); cv.all.forEach(function (q) { var bk = Math.floor(Math.log(q.r / rr[0]) / Math.log(1.07)); if (!bins[bk] || q.cov > bins[bk].cov) bins[bk] = { x: x, y: y, r: q.r, cov: q.cov }; }); };
+      var gs = i < 8 ? Math.max(3, Math.round(0.2 * rr[0])) : 2, nC = i < 8 ? 3 : 1, dx, dy;
+      for (dy = -nC * gs; dy <= nC * gs; dy += gs) for (dx = -nC * gs; dx <= nC * gs; dx += gs) test(p.x + dx, p.y + dy);
+      var top = Object.keys(bins).map(function (k) { return bins[k]; }).filter(function (q) { return q.cov > 0.3; }).sort(function (a, b) { return b.cov - a.cov; }).slice(0, i < 8 ? 2 : 1), gh = Math.ceil(gs / 2);
+      top.forEach(function (q) { var x0 = q.x, y0 = q.y; for (dy = -gh; dy <= gh; dy++) for (dx = -gh; dx <= gh; dx++) if (dx || dy) test(x0 + dx, y0 + dy); });
+      Object.keys(bins).forEach(function (k) { var q = bins[k]; if (q.cov > 0.3) C.push({ x: q.x, y: q.y, v: p.v, r: q.r, cov: q.cov }); }); });
     var best = null, vmax = pk.length ? pk[0].v : 1;
     for (var i = 0; i < C.length; i++) for (var j = 0; j < C.length; j++) { var a = C[i], b = C[j]; if (a.x >= b.x) continue; var rm = (a.r + b.r) / 2, dx = b.x - a.x, dy = Math.abs(b.y - a.y);
       if (Math.abs(a.r - b.r) > 0.22 * rm || dy > 1.2 * rm || dx < 5 * rm || dx > 11.5 * rm) continue;
-      var sc = a.cov + b.cov + 0.25 * (a.v + b.v) / vmax - 0.3 * Math.abs(a.r - b.r) / rm - 0.2 * dy / rm; if (!best || sc > best.sc) best = { sc: sc, R: a, L: b }; }
+      var sc = a.cov + b.cov + 0.25 * (a.v + b.v) / vmax - 2 * Math.abs(a.r - b.r) / rm - 0.2 * dy / rm; /* both heads ~ the same radius: a nested sourcil band on one side must not win */ if (!best || sc > best.sc) best = { sc: sc, R: a, L: b }; }
     if (!best) return null;
+    // nested circles: the femoral head lies INSIDE the sourcil / socket outline → a well covered, slightly smaller concentric candidate replaces the chosen one
+    ['R', 'L'].forEach(function (sd) { var c0 = best[sd], alt = C.filter(function (n) { return Math.hypot(n.x - c0.x, n.y - c0.y) < 0.2 * c0.r && n.r >= 0.82 * c0.r && n.r <= 0.95 * c0.r && n.cov >= 0.85 * c0.cov; }).sort(function (a, b) { return b.cov - a.cov; })[0]; if (alt) best[sd] = alt; });
     var out = {};
     ['R', 'L'].forEach(function (sd) { var c = best[sd], angs = [], k; for (k = 0; k < 180; k++) angs.push(k * 2 / D);
       // radius hypotheses = local maxima of the coverage profile at this centre (head edge, sourcil, overlapping outlines …); each one is refined at full
       // resolution; the head = the SMALLEST concentric circle with a well supported fit (the sourcil / acetabulum lie outside the head)
       var hyp = [];
-      for (var oy = -4; oy <= 4; oy++) for (var ox = -4; ox <= 4; ox++) { var cv = coverage(Wk, c.x + ox, c.y + oy, Math.max(rr[0], 0.7 * c.r), Math.min(rr[1], 1.3 * c.r));
+      for (var oy = -8; oy <= 8; oy += (Math.abs(oy) < 4 ? 1 : 2)) for (var ox = -8; ox <= 8; ox += (Math.abs(ox) < 4 ? 1 : 2)) { var cv = coverage(Wk, c.x + ox, c.y + oy, Math.max(rr[0], 0.7 * c.r), Math.min(rr[1], 1.3 * c.r));
         cv.all.forEach(function (q, i, a) { if (q.cov >= 0.3 && (!a[i - 1] || q.cov >= a[i - 1].cov) && (!a[i + 1] || q.cov > a[i + 1].cov)) hyp.push({ x: c.x + ox, y: c.y + oy, r: q.r, cov: q.cov }); }); }
       hyp.sort(function (a, b) { return b.cov - a.cov; }); var H2 = [];
       hyp.forEach(function (h) { if (H2.length < 6 && H2.every(function (q) { return Math.hypot(q.x - h.x, q.y - h.y) > 2.5 || Math.abs(q.r - h.r) > 2.5; })) H2.push(h); });
       if (!H2.length) H2 = [{ x: c.x, y: c.y, r: c.r, cov: c.cov }];
-      var fits = H2.map(function (h0) { var c0 = { cx: h0.x / f, cy: h0.y / Wk.fy, r: h0.r / f }, tol0 = Math.max(0.04, 2.5 / f / c0.r), cur = c0, fit = null;
+      var refine = function (h0) { var c0 = h0.full || { cx: h0.x / f, cy: h0.y / Wk.fy, r: h0.r / f }, tol0 = Math.max(0.04, 2.5 / f / c0.r), cur = c0, fit = null;
         for (var it = 0; it < 3; it++) { var E = rayEdges(im, cur, angs, it ? Math.max(0.035, tol0 * 0.7) : tol0, 0.004); if (E.length < 12) break; var f2 = fitRobust(E); if (!f2 || Math.abs(f2.r - cur.r) > 0.12 * cur.r || Math.hypot(f2.cx - cur.cx, f2.cy - cur.cy) > 0.15 * cur.r) break; fit = f2; cur = { cx: f2.cx, cy: f2.cy, r: f2.r }; }
         if (!fit) return null; var bins = {}; fit.used.forEach(function (p) { bins[Math.floor(((p.a % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI) / (10 / D))] = 1; });
-        return { fit: fit, cov: h0.cov, span: Object.keys(bins).length / 36, n: fit.n, sc: fit.n / (1 + fit.rms) }; }).filter(function (x) { return x && x.span >= 0.4; });
+        return { fit: fit, cov: h0.cov, span: Object.keys(bins).length / 36, n: fit.n, sc: fit.n / (1 + fit.rms) }; };
+      var fits = H2.map(refine).filter(function (x) { return x && x.span >= 0.4; });
+      // the head edge can merge with the sourcil band at working resolution (narrow joint space, large head) → the best full-res fit gives an accurate
+      // centre; smaller concentric circles around it are tried too (the femoral head lies inside the sourcil)
+      fits.slice().sort(function (a, b) { return b.sc - a.sc; }).slice(0, 2).forEach(function (g0) { [0.86, 0.9, 0.94].forEach(function (q) { var x = refine({ full: { cx: g0.fit.cx, cy: g0.fit.cy, r: g0.fit.r * q }, cov: g0.cov }); if (x && x.span >= 0.4 && x.fit.r < 0.98 * g0.fit.r) fits.push(x); }); });
       // the head = the best supported circle (inliers ÷ (1 + rms)); among near-equals (≥ 85 %) the smallest (the sourcil / acetabulum lie outside the head)
       fits.sort(function (a, b) { return b.sc - a.sc; }); var top = fits.length ? fits[0].sc : 0, g = fits.filter(function (x) { return x.sc >= 0.85 * top; }).sort(function (a, b) { return a.fit.r - b.fit.r; })[0];
       var res = g ? g.fit : { cx: c.x / f, cy: c.y / Wk.fy, r: c.r / f }, span = g ? g.span : 0, rms = g ? g.fit.rms / res.r : 1;
@@ -23257,6 +23277,72 @@ window.OrthoQRGen = qrcode; })();
     var conf = clamp(0.35 + 0.4 * clamp((ref - 0.04) / 0.15, 0, 1) + 0.25 * clamp((90 - dgE) / 40, 0, 1), 0, 1);
     return { x: hd.cx + lat * Math.cos(t) * rho, y: hd.cy - Math.sin(t) * rho, conf: conf, deg: dgE };
   }
+  // ---------- 7b. acetabular socket (sourcil arc) → best-fit circle, A1 (medial) / A2 (dome) / A3 (lateral roof) + AR (lateral margin) ----------
+  // Not assumed concentric with the femoral head (osteoarthritis: superolateral migration, narrow joint space, thick sclerosis). Symmetric bright-ridge
+  // candidates along rays from the head centre over a wide window (0.85 r … r + 16 mm), RANSAC circle with anatomical constraints (head inside the socket,
+  // socket radius r … r + 13 mm, centre ≤ 12 mm from the head centre, roof coverage), least-squares refinement, then the arc is followed on the fitted
+  // circle to its lateral end (AR) and medial end (A1). Frame from the inter-teardrop line when both teardrops are known (film rotation).
+  function ridgeAt(p, i, w) { var a = p[i - w], b = p[i + w]; return Math.min(p[i] - a, p[i] - b); }
+  function findAcet(im, hd, sd, mmpp, TR, TL) {
+    var r = hd.r, k = 1 / mmpp, latS = sd === 'R' ? -1 : 1, ux = 1, uy = 0;
+    if (okP(TR) && okP(TL)) { var dl = Math.hypot(TL.x - TR.x, TL.y - TR.y); if (dl > 1) { ux = (TL.x - TR.x) / dl; uy = (TL.y - TR.y) / dl; } }
+    var lat = { x: latS * ux, y: latS * uy }, cran = { x: uy, y: -ux }; // cran: ⊥ to the teardrop line, pointing up (−y)
+    var dir = function (dg) { var t = dg / D; return { x: lat.x * Math.cos(t) + cran.x * Math.sin(t), y: lat.y * Math.cos(t) + cran.y * Math.sin(t) }; };
+    var w = Math.max(2, Math.round(3.2 * k)), t0 = 0.85 * r, t1 = r + 16 * k, C = [], vmax = 0;
+    for (var dg = -10; dg <= 176; dg += 2) { var u = dir(dg), p = smooth(prof(im, { x: hd.cx, y: hd.cy }, u, t0 - w, t1 + w, 1), Math.max(0.8, 0.35 * k)), loc = [];
+      for (var i = w + 1; i < p.length - w - 1; i++) { var v = ridgeAt(p, i, w); if (v > 0.015 && v >= ridgeAt(p, i - 1, w) && v > ridgeAt(p, i + 1, w)) loc.push({ i: i, v: v }); }
+      loc.sort(function (a, b) { return b.v - a.v; }).slice(0, 3).forEach(function (c) { var tt = t0 - w + sub(p, c.i); C.push({ dg: dg, v: c.v, pk: p[c.i], x: hd.cx + u.x * tt, y: hd.cy + u.y * tt }); if (dg >= 40 && dg <= 140) vmax = Math.max(vmax, c.v); }); }
+    if (vmax < 0.03) return null;
+    C = C.filter(function (c) { return c.v >= 0.2 * vmax; }); if (C.length < 8) return null;
+    var T = root.OrthoTHA, Rmin = r + 0.3 * k, Rmax = r + 13 * k, cMax = 12 * k, tol = Math.max(1.5, 0.9 * k);
+    var circ3 = function (a, b, c) { var d = 2 * (a.x * (b.y - c.y) + b.x * (c.y - a.y) + c.x * (a.y - b.y)); if (Math.abs(d) < 1e-9) return null; var a2 = a.x * a.x + a.y * a.y, b2 = b.x * b.x + b.y * b.y, c2 = c.x * c.x + c.y * c.y;
+      var x = (a2 * (b.y - c.y) + b2 * (c.y - a.y) + c2 * (a.y - b.y)) / d, y = (a2 * (c.x - b.x) + b2 * (a.x - c.x) + c2 * (b.x - a.x)) / d; return { cx: x, cy: y, r: Math.hypot(a.x - x, a.y - y) }; };
+    var valid = function (q) { if (!q || q.r < Rmin || q.r > Rmax) return false; var dc = Math.hypot(q.cx - hd.cx, q.cy - hd.cy); return dc <= cMax && dc + r <= q.r + 0.6 * k; };
+    var score = function (q) { var bins = {}, sc = 0; C.forEach(function (c) { var e = Math.abs(Math.hypot(c.x - q.cx, c.y - q.cy) - q.r); if (e < tol) { var b = Math.floor(c.dg / 6); if (!bins[b] || bins[b] < c.v) { sc += c.v - (bins[b] || 0); bins[b] = c.v; } } });
+      var roof = Object.keys(bins).filter(function (b) { return b * 6 >= 30 && b * 6 <= 150; }).length; return roof >= 6 ? sc * (1 - 0.5 * Math.min(1, Math.hypot(q.cx - hd.cx, q.cy - hd.cy) / cMax) * 0.2) : 0; };
+    var A = C.filter(function (c) { return c.dg < 60; }), B = C.filter(function (c) { return c.dg >= 60 && c.dg <= 120; }), Cm = C.filter(function (c) { return c.dg > 120; });
+    if (!A.length || !B.length || !Cm.length) { A = C; B = C; Cm = C; }
+    var seed = 12345, rnd = function () { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; }, pickR = function (L) { return L[Math.floor(rnd() * L.length)]; };
+    var best = null, bs = 0; for (var it = 0; it < 1800; it++) { var q = circ3(pickR(A), pickR(B), pickR(Cm)); if (!valid(q)) continue; var s0 = score(q); if (s0 > bs) { bs = s0; best = q; } }
+    // the concentric hypothesis (head centre, best radius) competes too (classic non-OA hip)
+    for (var rr = Rmin; rr <= Rmax; rr += 0.5) { var q2 = { cx: hd.cx, cy: hd.cy, r: rr }, s2 = score(q2); if (s2 > bs) { bs = s2; best = q2; } }
+    if (!best) return null;
+    // least-squares refinement on the inliers (one per angle: the one closest to the circle)
+    for (var pass = 0; pass < 3; pass++) { var by = {}; C.forEach(function (c) { var e = Math.abs(Math.hypot(c.x - best.cx, c.y - best.cy) - best.r); if (e < tol * (pass ? 1 : 1.6) && (!by[c.dg] || by[c.dg].e > e)) by[c.dg] = { e: e, c: c }; });
+      var pts = Object.keys(by).map(function (kk) { return by[kk].c; }); if (pts.length < 6 || !T) break; var f = T.fitCircle(pts); if (!f || !valid(f)) break; best = { cx: f.cx, cy: f.cy, r: f.r, n: pts.length, rms: f.rms }; }
+    var ac = best, R = ac.r;
+    // follow the arc on the fitted circle from the dome (90°) to each end: ridge contrast + absolute brightness stay like the sourcil
+    var ws = Math.max(2, Math.round(2.6 * k)), half = Math.max(3, Math.round(2.4 * k)), S, roofV, at, follow;
+    var sampleArc = function () { S = []; for (var a = -15; a <= 185; a += 1) { var u2 = dir(a), q3 = smooth(prof(im, { x: ac.cx, y: ac.cy }, u2, R - half - ws, R + half + ws, 1), Math.max(0.8, 0.3 * k)), bi = -1, bv = -1e9;
+      for (var j = ws; j < q3.length - ws; j++) { var vv = ridgeAt(q3, j, ws); if (vv > bv) { bv = vv; bi = j; } }
+      S.push({ dg: a, v: bv, pk: bi >= 0 ? q3[bi] : 0, rho: R - half - ws + sub(q3, bi) }); }
+    at = function (dg) { return S[dg + 15]; }; roofV = median(S.filter(function (x) { return x.dg >= 60 && x.dg <= 120; }).map(function (x) { return x.v; }));
+    };
+    sampleArc(); if (!(roofV > 0.02)) return null;
+    follow = function (stp) { var acc = [at(90)], last = 90, gap = 0, tolR = Math.max(2, 1.6 * k);
+      var lvl = function () { return median(acc.slice(-10).map(function (x) { return x.v; })); }, pkR = function () { return median(acc.slice(-10).map(function (x) { return x.pk; })); };
+      for (var d2 = 90 + stp; d2 >= -15 && d2 <= 185; d2 += stp) { var x = at(d2), dr = Math.abs(x.rho - R);
+        if (x.v >= 0.6 * lvl() && dr <= tolR && x.pk >= pkR() - 0.9 * lvl()) { last = d2; gap = 0; acc.push(x); } else if (x.v >= 0.25 * roofV && dr <= tolR && x.pk >= pkR() - 0.35 * lvl()) { last = d2; gap = 0; } else if (++gap > 2) break; }
+      // sub-degree end: where the brightness on the arc falls half-way from the sourcil to what lies beyond it
+      var pkAt = function (dg) { var u5 = dir(dg), q5 = smooth(prof(im, { x: ac.cx, y: ac.cy }, u5, R - half, R + half, 1), Math.max(0.7, 0.2 * k)), m5 = -1e9; for (var j5 = 0; j5 < q5.length; j5++) m5 = Math.max(m5, q5[j5]); return m5; };
+      var pIn = median(acc.slice(-6).map(function (x) { return x.pk; })), pOut = median([pkAt(last + 2.5 * stp), pkAt(last + 3.5 * stp), pkAt(last + 4.5 * stp)]);
+      if (pIn - pOut > 0.04) { var mid = (pIn + pOut) / 2, prev = pkAt(last - stp), pa = last - stp; for (var f6 = last - stp + 0.2 * stp; Math.abs(f6 - last) <= 2.5; f6 += 0.2 * stp) { var cur = pkAt(f6); if (cur < mid) { return pa + (f6 - pa) * clamp((prev - mid) / Math.max(1e-6, prev - cur), 0, 1); } prev = cur; pa = f6; } }
+      return last - 0.5 * stp; };
+    var dgL = follow(-1), dgM = follow(1);
+    // sub-pixel band centre per angle (midpoint of the inner rising and the outer falling edge of the sclerotic line) → robust refit of the circle
+    var E = [], span2 = Math.max(4, Math.round(4.5 * k));
+    for (var a4 = Math.ceil(dgL); a4 <= Math.floor(dgM); a4 += 1) { var u4 = dir(a4), q4 = smooth(prof(im, { x: ac.cx, y: ac.cy }, u4, R - span2, R + span2, 1), Math.max(0.7, 0.2 * k)), d4 = deriv(q4), pk4 = 0, ip = -1;
+      for (var j4 = 1; j4 < q4.length - 1; j4++) if (q4[j4] > pk4) { pk4 = q4[j4]; ip = j4; } if (ip < 2 || ip > q4.length - 3) continue;
+      var iu = -1, vu = 0, idn = -1, vd = 0; for (j4 = 1; j4 <= ip; j4++) if (d4[j4] > vu) { vu = d4[j4]; iu = j4; } for (j4 = ip; j4 < q4.length - 1; j4++) if (-d4[j4] > vd) { vd = -d4[j4]; idn = j4; }
+      if (iu < 0 || idn < 0 || vu < 0.01 || vd < 0.01) continue; var tm = R - span2 + (sub(d4, iu) + sub(d4.map(function (x) { return -x; }), idn)) / 2; E.push({ x: ac.cx + u4.x * tm, y: ac.cy + u4.y * tm }); }
+    if (E.length >= 12) { var f5 = fitRobust(E, Math.max(0.8, 0.3 * k)); if (f5 && valid(f5) && Math.hypot(f5.cx - ac.cx, f5.cy - ac.cy) < 3 * k && Math.abs(f5.r - R) < 3 * k) { ac = { cx: f5.cx, cy: f5.cy, r: f5.r, n: f5.n, rms: f5.rms }; R = ac.r; sampleArc(); if (roofV > 0.02) { dgL = follow(-1); dgM = follow(1); } } }
+    var on = function (dg, rho) { var u3 = dir(dg); return { x: ac.cx + u3.x * (rho || R), y: ac.cy + u3.y * (rho || R) }; };
+    var dA1 = clamp(dgM - 4, 115, 172), dA3 = dgL < 62 ? dgL + 8 : (dgL + 90) / 2; // widest spread (stable 3-point circle); A3 ~8° inside AR so both stay grabbable
+    var cov = (dgM - dgL), n = ac.n || 0, rms = ac.rms != null ? ac.rms : tol;
+    var conf = clamp(0.3 + 0.35 * clamp((cov - 60) / 70, 0, 1) + 0.2 * clamp(1 - rms / (1.2 * k), 0, 1) + 0.15 * clamp((roofV - 0.03) / 0.12, 0, 1), 0, 1);
+    var arConf = clamp(conf - (dgL > 70 ? 0.25 : 0), 0, 1);
+    return { cx: ac.cx, cy: ac.cy, r: R, A1: on(dA1), A2: on(90), A3: on(dA3), AR: on(dgL), conf: conf, ARconf: arConf, deg: { lat: dgL, med: dgM } };
+  }
   // ---------- 8. endosteal canal edges at 3 levels ----------
   /** ax: { at(s) → px on the axis, u (distal unit), m (medial unit) }; sLT (px along the axis) ; mmpp → [{ j, z, M, L, w (mm), conf }] */
   function findCanal(im, ax, sLT, mmpp, r, levels) {
@@ -23316,9 +23402,13 @@ window.OrthoQRGen = qrcode; })();
     if (!mmpp) { var bh = ['B1', 'B2', 'B3'].every(function (k) { return okP(have[k]); }) ? fitC(have, ['B1', 'B2', 'B3']) : null; if (bh) { mmpp = (o.ballMm || 25) / (2 * bh.r); src = 'ball'; } }
     if (!mmpp) { mmpp = HEAD_MM / (heads.R.r + heads.L.r); src = 'est'; out.notes.push('scaleEst'); }
     out.scale = { mmPerPx: mmpp, src: src };
+    ['R', 'L'].forEach(function (sd) { var tdK = 'T' + sd; if (!okP(have[tdK])) { var td = findTeardrop(im, heads[sd], sd); if (td) put(tdK, td, td.conf * Math.min(1, heads[sd].conf + 0.3)); else out.notes.push('noTeardrop' + sd); } });
     ['R', 'L'].forEach(function (sd) {
       var hd = heads[sd], tdK = 'T' + sd, ltK = 'LT' + sd, f1K = 'F' + sd + '1', f2K = 'F' + sd + '2';
-      if (!okP(have[tdK])) { var td = findTeardrop(im, hd, sd); if (td) put(tdK, td, td.conf * Math.min(1, hd.conf + 0.3)); else out.notes.push('noTeardrop' + sd); }
+      var tp = { canal: null, AR: null }; out.tpl[sd] = tp;
+      var r1 = function (q) { return { x: Math.round(q.x * 10) / 10, y: Math.round(q.y * 10) / 10 }; }, acx = findAcet(im, hd, sd, mmpp, P('TR'), P('TL'));
+      if (acx) { tp.AR = r1(acx.AR); tp.ARconf = Math.round(acx.ARconf * 100) / 100; tp.A = [r1(acx.A1), r1(acx.A2), r1(acx.A3)]; tp.Aconf = Math.round(acx.conf * 100) / 100; tp.ac = { cx: acx.cx, cy: acx.cy, r: acx.r }; }
+      else { var ar = findAR(im, hd, sd); if (ar) { tp.AR = r1(ar); tp.ARconf = Math.round(ar.conf * 100) / 100; } else out.notes.push('noAR' + sd); }
       // axis: doctor's F1/F2 win, else the shaft line
       var ax = null, shaft = null;
       if (okP(have[f1K]) && okP(have[f2K])) ax = axisFrame(have[f1K], have[f2K], sd);
@@ -23334,8 +23424,6 @@ window.OrthoQRGen = qrcode; })();
         var cf = clamp(0.4 + 0.6 * clamp(s2.n / 25, 0, 1) - 2 * Math.max(0, s2.rms / hd.r - 0.04), 0, 1); put(f1K, ax.pt(sA), cf); put(f2K, ax.pt(sB), cf);
         ax = axisFrame(P(f1K), P(f2K), sd); sLT = ax.s(lt);
       }
-      var tp = { canal: null, AR: null }; out.tpl[sd] = tp;
-      var ar = findAR(im, hd, sd); if (ar) { tp.AR = { x: Math.round(ar.x * 10) / 10, y: Math.round(ar.y * 10) / 10 }; tp.ARconf = Math.round(ar.conf * 100) / 100; } else out.notes.push('noAR' + sd);
       var cn = findCanal(im, ax, sLT, mmpp, hd.r, o.levels);
       if (cn) { tp.canal = cn.map(function (l) { return { j: l.j, z: l.z, w: Math.round(l.w * 100) / 100, M: { x: Math.round(l.M.x * 10) / 10, y: Math.round(l.M.y * 10) / 10 }, L: { x: Math.round(l.L.x * 10) / 10, y: Math.round(l.L.y * 10) / 10 }, conf: Math.round(l.conf * 100) / 100 }; }); }
       else out.notes.push('noCanal' + sd);
@@ -23347,7 +23435,7 @@ window.OrthoQRGen = qrcode; })();
     var hc = fitC(pts, ['H' + sd + '1', 'H' + sd + '2', 'H' + sd + '3']), r = hc ? hc.r : 24 / mmpp, ax = axisFrame(F1, F2, sd); return ax ? findCanal(im, ax, ax.s(lt), mmpp, r, levels) : null; }
   /** Lateral acetabular margin only (for anchors placed by the doctor). */
   function arOnly(input, pts, sd) { var hc = fitC(pts, ['H' + sd + '1', 'H' + sd + '2', 'H' + sd + '3']); return hc ? findAR(image(input), { cx: hc.cx, cy: hc.cy, r: hc.r }, sd) : null; }
-  root.OrthoTHAAuto = { VERSION: VERSION, detect: detect, canalOnly: canalOnly, arOnly: arOnly, _: { image: image, work: work, findHeads: findHeads, findBall: findBall, findTeardrop: findTeardrop, findShaft: findShaft, findLT: findLT, findAR: findAR, findCanal: findCanal, axisFrame: axisFrame } };
+  root.OrthoTHAAuto = { VERSION: VERSION, detect: detect, canalOnly: canalOnly, arOnly: arOnly, _: { image: image, work: work, coverage: coverage, hough: hough, peaks: peaks, findHeads: findHeads, findBall: findBall, findTeardrop: findTeardrop, findShaft: findShaft, findLT: findLT, findAR: findAR, findAcet: findAcet, findCanal: findCanal, axisFrame: axisFrame } };
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
 <script id="ortho-xray-tha-systems">
@@ -23492,7 +23580,7 @@ window.OrthoQRGen = qrcode; })();
       needSide: 'Επιλέξτε πρώτα την πλευρά της επέμβασης (Δεξιά / Αριστερά).', allSet: 'Όλα τα σημεία έχουν τοποθετηθεί· σύρετε ένα σημείο για διόρθωση.',
       auto: '✨ Αυτόματη τοποθέτηση σημείων', autoT: 'Τοποθετεί αυτόματα όσα σημεία λείπουν· τα σημεία που έχετε ήδη βάλει δεν μετακινούνται. Η ανάλυση γίνεται μόνο σε αυτή τη συσκευή.', autoAll: '↻ Εκ νέου αυτόματα (όλα τα σημεία)', autoAllT: 'Ξαναβρίσκει αυτόματα όλα τα σημεία (και όσα έχετε μετακινήσει)· με «Αναίρεση» επιστρέφουν.',
       autoBusy: '⏳ Αυτόματη αναζήτηση σημείων…', autoDone: '✨ Αυτόματη τοποθέτηση σημείων — ελέγξτε και σύρετε όποιο σημείο χρειάζεται διόρθωση.', autoN: '{n} σημεία τοποθετήθηκαν.', autoNone: 'Δεν βρέθηκαν σημεία για αυτόματη τοποθέτηση· τοποθετήστε τα χειροκίνητα.', autoLow: 'Ελέγξτε ιδιαίτερα (κύκλος με διακεκομμένη γραμμή): {k}.', autoMiss: 'Δεν εντοπίστηκαν: {k} — τοποθετήστε τα χειροκίνητα.',
-      autoNoBall: 'Δεν εντοπίστηκε σφαίρα βαθμονόμησης.', autoEst: 'Τα επίπεδα του αυλού τοποθετήθηκαν με εκτιμώμενη κλίμακα (από τη διάμετρο της κεφαλής) και θα προσαρμοστούν μόλις οριστεί βαθμονόμηση.', autoSide: 'Επιλέξτε πλευρά για το πλάγιο χείλος της κοτύλης και τον αυλό.', autoPlan: 'Τοποθετήθηκαν αρχικό cup και stem για να τα σύρετε.', autoErr: 'Η αυτόματη τοποθέτηση δεν ολοκληρώθηκε· τοποθετήστε τα σημεία χειροκίνητα.', autoUndo: 'Αναίρεση: «↶ Αναίρεση» ή Ctrl+Z.',
+      autoNoBall: 'Δεν εντοπίστηκε σφαίρα βαθμονόμησης.', autoEst: 'Τα επίπεδα του αυλού τοποθετήθηκαν με εκτιμώμενη κλίμακα (από τη διάμετρο της κεφαλής) και θα προσαρμοστούν μόλις οριστεί βαθμονόμηση.', autoSide: 'Επιλέξτε πλευρά για το πλάγιο χείλος της κοτύλης και τον αυλό.', autoPlan: 'Τοποθετήθηκαν αρχικό cup και stem για να τα σύρετε.', autoAc: 'Το cup προσαρμόστηκε στον κύκλο της κοτύλης (A1–A3)· όταν σύρετε ένα σημείο της κοτύλης, το cup ακολουθεί.', cupFit: '◎ Cup στον κύκλο κοτύλης', cupFitT: 'Μέγεθος και θέση του cup από τον best-fit κύκλο της κοτύλης (A1–A3)', autoErr: 'Η αυτόματη τοποθέτηση δεν ολοκληρώθηκε· τοποθετήστε τα σημεία χειροκίνητα.', autoUndo: 'Αναίρεση: «↶ Αναίρεση» ή Ctrl+Z.',
       n_TR: 'Teardrop R', n_TL: 'Teardrop L', n_LTR: 'Lesser trochanter R', n_LTL: 'Lesser trochanter L', n_HR: 'Femoral head R · {i}', n_HL: 'Femoral head L · {i}', n_FR1: 'Femoral axis R · κεντρικά', n_FR2: 'Femoral axis R · περιφερικά', n_FL1: 'Femoral axis L · κεντρικά', n_FL2: 'Femoral axis L · περιφερικά', n_B: 'Σφαίρα · {i}', n_CAL1: 'Χάρακας 1', n_CAL2: 'Χάρακας 2', n_ISR: 'Ischial tuberosity R', n_ISL: 'Ischial tuberosity L',
       n_AR: 'Lateral acetabular margin', n_A: 'Κοτύλη · {i}', n_K1M: 'Αυλός LT · έσω', n_K1L: 'Αυλός LT · έξω', n_K2M: 'Αυλός +20 · έσω', n_K2L: 'Αυλός +20 · έξω', n_K3M: 'Αυλός +80 · έσω', n_K3L: 'Αυλός +80 · έξω',
       p_TR: 'Teardrop (R): το κατώτερο σημείο', p_TL: 'Teardrop (L): το κατώτερο σημείο', p_LTR: 'Lesser trochanter (R): η κορυφή', p_LTL: 'Lesser trochanter (L): η κορυφή', p_HR: 'Femoral head (R): σημείο {i} στο περίγραμμα της κεφαλής', p_HL: 'Femoral head (L): σημείο {i} στο περίγραμμα της κεφαλής',
@@ -23532,7 +23620,7 @@ window.OrthoQRGen = qrcode; })();
       needSide: 'Select the operated side first (Right / Left).', allSet: 'All points placed; drag a point to correct it.',
       auto: '✨ Automatic landmark placement', autoT: 'Places the missing points automatically; points you already placed are not moved. The analysis runs on this device only.', autoAll: '↻ Re-detect all points', autoAllT: 'Re-detects every point automatically (also the ones you moved); «Undo» brings them back.',
       autoBusy: '⏳ Searching for landmarks…', autoDone: '✨ Automatic landmark placement — check and drag any point that needs correction.', autoN: '{n} points placed.', autoNone: 'No points could be placed automatically; place them manually.', autoLow: 'Check in particular (dashed ring): {k}.', autoMiss: 'Not found: {k} — place them manually.',
-      autoNoBall: 'No calibration sphere found.', autoEst: 'The canal levels were placed with an estimated scale (from the head diameter) and will be adjusted once a calibration is set.', autoSide: 'Select the side for the lateral acetabular margin and the canal.', autoPlan: 'An initial cup and stem were placed for you to drag.', autoErr: 'Automatic placement did not complete; place the points manually.', autoUndo: 'Undo: «↶ Undo» or Ctrl+Z.',
+      autoNoBall: 'No calibration sphere found.', autoEst: 'The canal levels were placed with an estimated scale (from the head diameter) and will be adjusted once a calibration is set.', autoSide: 'Select the side for the lateral acetabular margin and the canal.', autoPlan: 'An initial cup and stem were placed for you to drag.', autoAc: 'The cup was fitted to the acetabular circle (A1–A3); drag an acetabular point and the cup follows.', cupFit: '◎ Fit cup to the acetabular circle', cupFitT: 'Cup size and position from the best-fit acetabular circle (A1–A3)', autoErr: 'Automatic placement did not complete; place the points manually.', autoUndo: 'Undo: «↶ Undo» or Ctrl+Z.',
       n_TR: 'Teardrop R', n_TL: 'Teardrop L', n_LTR: 'Lesser trochanter R', n_LTL: 'Lesser trochanter L', n_HR: 'Femoral head R · {i}', n_HL: 'Femoral head L · {i}', n_FR1: 'Femoral axis R · proximal', n_FR2: 'Femoral axis R · distal', n_FL1: 'Femoral axis L · proximal', n_FL2: 'Femoral axis L · distal', n_B: 'Ball · {i}', n_CAL1: 'Ruler 1', n_CAL2: 'Ruler 2', n_ISR: 'Ischial tuberosity R', n_ISL: 'Ischial tuberosity L',
       n_AR: 'Lateral acetabular margin', n_A: 'Acetabulum · {i}', n_K1M: 'Canal LT · medial', n_K1L: 'Canal LT · lateral', n_K2M: 'Canal +20 · medial', n_K2L: 'Canal +20 · lateral', n_K3M: 'Canal +80 · medial', n_K3L: 'Canal +80 · lateral',
       p_TR: 'Teardrop (R): the lowest point', p_TL: 'Teardrop (L): the lowest point', p_LTR: 'Lesser trochanter (R): the tip', p_LTL: 'Lesser trochanter (L): the tip', p_HR: 'Femoral head (R): point {i} on the head outline', p_HL: 'Femoral head (L): point {i} on the head outline',
@@ -23573,7 +23661,7 @@ window.OrthoQRGen = qrcode; })();
   var H = function () { return window.__xtha; }, U = function () { return H() && H().state; }, API = function () { return window.__orthoProms; };
   var pre = function () { return U().v.pre; }, side = function () { var s = U() && U().side; return s === 'R' || s === 'L' ? s : ''; };
   var pid = function () { var x = window.__xray, s = x && x.state; return (s && s.pid) || ''; };
-  var st0 = function () { return { pts: {}, cup: null, stem: null, calMode: 'auto', mag: PL.DEF.mag, sel: null, pick: null, lv: null, lvImg: null, hist: [], optA: false, msg: '', filmId: null, cupSys: 'generic', stemSys: 'generic', roi: false, last: null, auto: null, autos: {}, autoBusy: false, autoFilm: null, autoNote: null, bySide: {}, sideSeen: null }; };
+  var st0 = function () { return { pts: {}, cup: null, stem: null, calMode: 'auto', mag: PL.DEF.mag, sel: null, pick: null, lv: null, lvImg: null, hist: [], optA: false, msg: '', filmId: null, cupSys: 'generic', stemSys: 'generic', roi: false, last: null, auto: null, autos: {}, autoBusy: false, autoFilm: null, autoNote: null, bySide: {}, sideSeen: null, cupFit: false, planPend: false }; };
   var st = st0();
   // ---------- model ----------
   function syncFilm() { var v = pre(); if (st.filmId !== v.filmId) { var keep = { calMode: st.calMode, mag: st.mag }; st = st0(); st.calMode = keep.calMode; st.mag = keep.mag; st.filmId = v.filmId; } }
@@ -23591,16 +23679,16 @@ window.OrthoQRGen = qrcode; })();
   function nextPt() { if (st.pick && !getPt(st.pick)) return st.pick; return missing()[0] || null; }
   function afterPlace(k) { var m = { B1: 'B2', B2: 'B3', CAL1: 'CAL2', A1: 'A2', A2: 'A3' }; return m[k] && !getPt(m[k]) ? m[k] : null; }
   // ---------- history (undo) ----------
-  function snap() { return JSON.stringify({ p: st.pts, q: pre().pts, c: st.cup, s: st.stem, cs: st.cupSys, ss: st.stemSys, sd: U().side || '', bs: st.bySide, ai: st.auto ? st.auto.id : 0, ak: st.auto ? st.auto.kEst : null }); }
+  function snap() { return JSON.stringify({ p: st.pts, q: pre().pts, c: st.cup, s: st.stem, cs: st.cupSys, ss: st.stemSys, sd: U().side || '', bs: st.bySide, ai: st.auto ? st.auto.id : 0, ak: st.auto ? st.auto.kEst : null, cf: !!st.cupFit, oa: !!st.optA }); }
   function push() { var s = snap(); if (st.hist[st.hist.length - 1] !== s) st.hist.push(s); if (st.hist.length > 60) st.hist.shift(); }
   function undo() { var s = st.hist.pop(); if (!s) return false; var o = JSON.parse(s); var qChanged = JSON.stringify(pre().pts) !== JSON.stringify(o.q); st.pts = o.p; pre().pts = o.q; st.cup = o.c; st.stem = o.s; if (o.cs) st.cupSys = o.cs; if (o.ss) st.stemSys = o.ss; if (qChanged) U().confirmed = null;
     if (o.sd != null && o.sd !== (U().side || '')) { U().side = o.sd; U().confirmed = null; } st.sideSeen = U().side || ''; if (o.bs) st.bySide = o.bs; if (o.ai !== undefined) st.auto = o.ai ? st.autos[o.ai] || null : null; // undoing the automatic step also forgets its proposals
-    if (st.auto && o.ak !== undefined) st.auto.kEst = o.ak; st.autoNote = null; st.sel = null; rerender(); return true; }
+    if (st.auto && o.ak !== undefined) st.auto.kEst = o.ak; if (o.cf !== undefined) st.cupFit = o.cf; if (o.oa !== undefined) st.optA = o.oa; st.autoNote = null; st.sel = null; rerender(); return true; }
   // ---------- actions ----------
-  function placeCup() { var c = cal(), d = PL.defaultCup(merged(), c, side(), st.cupSys); if (!d) { say(t('needCupFr')); return false; } push(); st.cup = d; st.sel = 'cup'; st.lv = null; st.roi = true; rerender(); return true; }
+  function placeCup() { var c = cal(), d = PL.defaultCup(merged(), c, side(), st.cupSys); if (!d) { say(t('needCupFr')); return false; } push(); st.cup = d; st.cupFit = !!PL.acetabulum(merged(), c); st.sel = 'cup'; st.lv = null; st.roi = true; rerender(); return true; }
   function natAbove(r) { var n = r.meas && r.meas[side()], fm = r.fem; if (!n || !n.cor || !fm || fm.sLT == null) return null; var c = PL.mmP(n.cor, r.cal); return fm.sLT - ((c.x - fm.F1.x) * fm.a.x + (c.y - fm.F1.y) * fm.a.y); }
   function placeStem() { var r = evalNow(); if (!r.fem || r.fem.sLT == null || !r.scaled) { say(t('needStemAx')); return false; } push(); st.stem = PL.defaultStem(r.canal, st.stemSys, natAbove(r)); st.sel = 'stem'; st.lv = null; st.roi = true; rerender(); return true; }
-  function setCup(o) { if (!st.cup) return; push(); Object.assign(st.cup, o); if (st.cup.size != null) st.cup.size = PL.snapCup(st.cup.size, st.cupSys); st.cup.inc = Math.max(0, Math.min(80, Math.round(st.cup.inc * 2) / 2)); rerender(); }
+  function setCup(o) { if (!st.cup) return; push(); if (o.x != null || o.y != null || o.size != null) st.cupFit = false; Object.assign(st.cup, o); if (st.cup.size != null) st.cup.size = PL.snapCup(st.cup.size, st.cupSys); st.cup.inc = Math.max(0, Math.min(80, Math.round(st.cup.inc * 2) / 2)); rerender(); }
   function stepCup(d) { if (!st.cup) return; var z = PL.cupSys(st.cupSys).sizes, i = z.indexOf(st.cup.size); i = Math.max(0, Math.min(z.length - 1, i + d)); setCup({ size: z[i] }); }
   function setStem(o) { if (!st.stem) return; push(); Object.assign(st.stem, o); st.stem.osteo = Math.max(-10, Math.min(50, Math.round(st.stem.osteo * 10) / 10)); st.stem.ml = Math.max(-12, Math.min(12, Math.round(st.stem.ml * 10) / 10)); rerender(); }
   function stepStem(d) { if (!st.stem) return; var z = PL.stemSizes(st.stemSys), i = z.indexOf(String(st.stem.size)); i = Math.max(0, Math.min(z.length - 1, i + d)); setStem({ size: z[i] }); }
@@ -23617,23 +23705,30 @@ window.OrthoQRGen = qrcode; })();
     rerender(); }
   function setHeadD(d) { if (!st.stem) return; var hs = PL.headOffsets(st.stemSys, d).map(function (o) { return o.mm; }), h = +st.stem.head; setStem({ headD: d, head: hs.indexOf(h) >= 0 ? h : hs.reduce(function (b, x) { return Math.abs(x - h) < Math.abs(b - h) ? x : b; }, hs[0]) }); }
   function lld0() { if (!st.stem) return null; var o = PL.solveLld(input(), 0); if (!o || !isFinite(o.osteo)) { say(t('noSol')); return null; } setStem({ size: o.size, osteo: o.osteo }); return st.stem.osteo; }
-  function resetPlan() { push(); st.cup = null; st.stem = null; st.sel = null; rerender(); }
+  function resetPlan() { push(); st.cup = null; st.stem = null; st.cupFit = false; st.planPend = false; st.sel = null; rerender(); }
+  /** cup ← best-fit acetabular circle (A1–A3): size + centre (medial rim not medial to the teardrop); inclination kept */
+  function cupFromAc() { var c = cal(), sd = side(); if (!st.cup || !sd || !(c.mmPerPx > 0) || !PL.acetabulum(merged(), c)) return false; var d = PL.defaultCup(merged(), c, sd, st.cupSys); if (!d) return false; st.cup.x = d.x; st.cup.y = d.y; st.cup.size = d.size; return true; }
+  /** an acetabular point was placed / moved / deleted → the automatically fitted cup follows (never fights a cup the doctor moved); first circle → first cup */
+  function acChanged(k) { if (!/^A\d$/.test(k)) return; var c = cal(), sd = side(); if (!sd || !(c.mmPerPx > 0)) return;
+    if (st.cup && st.cupFit) cupFromAc(); else if (!st.cup && PL.acetabulum(merged(), c)) { var d = PL.defaultCup(merged(), c, sd, st.cupSys); if (d) { st.cup = d; st.cupFit = true; } } }
+  function fitCupBtn() { if (!st.cup) return; push(); if (cupFromAc()) st.cupFit = true; st.sel = 'cup'; rerender(); }
   // ---------- ✨ automatic landmark placement (local image analysis; the film never leaves this device) ----------
   var AU = function () { return window.OrthoTHAAuto || null; };
-  var TPLK = ['AR', 'K1M', 'K1L', 'K2M', 'K2L', 'K3M', 'K3L'], PREK = ['TR', 'TL', 'LTR', 'LTL', 'HR1', 'HR2', 'HR3', 'HL1', 'HL2', 'HL3', 'FR1', 'FR2', 'FL1', 'FL2'];
+  var KK = ['K1M', 'K1L', 'K2M', 'K2L', 'K3M', 'K3L'], TPLK = ['AR', 'A1', 'A2', 'A3'].concat(KK), PREK = ['TR', 'TL', 'LTR', 'LTL', 'HR1', 'HR2', 'HR3', 'HL1', 'HL2', 'HL3', 'FR1', 'FR2', 'FL1', 'FL2'];
   var same = function (a, b) { return !!a && !!b && Math.abs(a.x - b.x) < 0.05 && Math.abs(a.y - b.y) < 0.05; };
   /** grey pixels of the pre-op film (canvas / image already in memory) */
   function pixels(v) { var c = document.createElement('canvas'); c.width = v.W; c.height = v.H; var g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(v.img, 0, 0); return { W: v.W, H: v.H, rgba: g.getImageData(0, 0, v.W, v.H).data }; }
   /** templating points of side sd from the last detection (lateral margin + canal levels); only missing ones unless all */
   function placeTpl(sd, all) { var a = st.auto, tp = a && a.res.tpl[sd], n = 0; if (!tp) return 0;
     if (tp.AR && (all || !st.pts.AR)) { st.pts.AR = { x: tp.AR.x, y: tp.AR.y }; a.placed.AR = st.pts.AR; a.conf.AR = tp.ARconf; n++; }
+    if (tp.A && tp.A.length === 3 && (all || !(st.pts.A1 || st.pts.A2 || st.pts.A3))) { tp.A.forEach(function (q, i) { var kA = 'A' + (i + 1); st.pts[kA] = { x: q.x, y: q.y }; a.placed[kA] = st.pts[kA]; a.conf[kA] = tp.Aconf; n++; }); st.optA = true; }
     (tp.canal || []).forEach(function (l) { var kM = 'K' + l.j + 'M', kL = 'K' + l.j + 'L'; if (all || (!st.pts[kM] && !st.pts[kL])) { st.pts[kM] = { x: l.M.x, y: l.M.y }; st.pts[kL] = { x: l.L.x, y: l.L.y }; a.placed[kM] = st.pts[kM]; a.placed[kL] = st.pts[kL]; a.conf[kM] = a.conf[kL] = l.conf; n += 2; } });
     if (tp.canal) a.kEst = a.res.scale && a.res.scale.src === 'est' ? sd : null; return n; }
   /** initial cup (native centre of rotation) + stem (canal-fill size) once the landmarks and a scale exist — a starting template to drag */
   function initPlan() { var sd = side(), c = cal(); if (!sd || !(c.mmPerPx > 0)) return false; var did = false;
-    if (!st.cup) { var d = PL.defaultCup(merged(), c, sd, st.cupSys); if (d) { st.cup = d; did = true; } }
+    if (!st.cup) { var d = PL.defaultCup(merged(), c, sd, st.cupSys); if (d) { st.cup = d; st.cupFit = !!PL.acetabulum(merged(), c); did = true; } }
     if (!st.stem) { var r = evalNow(); if (r.fem && r.fem.sLT != null && r.scaled && r.canal && r.canal.length === 3) { st.stem = PL.defaultStem(r.canal, st.stemSys, natAbove(r)); did = true; } }
-    return did; }
+    if (did) st.planPend = false; return did; }
   /** mode 'fill' = only missing points (existing points are anchors, never moved) · 'all' = re-detect every landmark (ball / ruler points kept) → Promise */
   function runAuto(mode, onLoad) {
     var v = pre(), A = AU(); if (!v.img || !A || st.autoBusy) return Promise.resolve(false);
@@ -23642,15 +23737,15 @@ window.OrthoQRGen = qrcode; })();
       try {
         if (pre() !== v || v.filmId !== film || !v.img) { done(false); return; }
         var c = cal(), keep = {}, m = merged(), useBall = st.calMode === 'auto' || st.calMode === 'ball';
-        Object.keys(m).forEach(function (k) { if (mode !== 'all' || /^(B\d|CAL\d|IS[RL]|A\d)$/.test(k)) keep[k] = m[k]; });
+        Object.keys(m).forEach(function (k) { if (mode !== 'all' || /^(B\d|CAL\d|IS[RL])$/.test(k)) keep[k] = m[k]; });
         var res = A.detect(pixels(v), { pts: keep, mmPerPx: c.mmPerPx > 0 ? c.mmPerPx : null, ballMm: v.ballMm, ball: useBall && c.source !== 'ruler', calSrc: c.source });
         push(); var aid = Object.keys(st.autos).length + 1, a = st.auto = st.autos[aid] = { id: aid, filmId: film, res: res, placed: {}, conf: {}, kEst: null }, n = 0, sd = side();
         if (mode === 'all') { TPLK.forEach(function (k) { delete st.pts[k]; }); st.bySide = {}; }
         Object.keys(res.pts).forEach(function (k) { if (/^B\d$/.test(k) && !useBall) return; if (mode === 'all' || !getPt(k)) { setPt(k, res.pts[k]); a.placed[k] = res.pts[k]; a.conf[k] = res.conf[k]; n++; } });
         if (sd) n += placeTpl(sd, mode === 'all');
-        var plan = res.ok && sd ? initPlan() : false; if (n || plan) U().confirmed = null;
+        var plan = res.ok && sd ? initPlan() : false; if (n || plan) U().confirmed = null; if (res.ok && !plan && !st.cup) st.planPend = true;
         var low = Object.keys(a.placed).filter(function (k) { return a.conf[k] != null && a.conf[k] < 0.6; }), miss = seq().filter(function (k) { return !getPt(k); }), nb = res.notes.indexOf('noBall') >= 0 && ['ball', 'ruler', 'demo'].indexOf(cal().source) < 0;
-        st.autoNote = { n: n, low: low, miss: miss, noBall: nb, est: !!a.kEst, side: !sd, plan: plan, fail: !res.ok, onLoad: !!onLoad };
+        st.autoNote = { n: n, low: low, miss: miss, noBall: nb, est: !!a.kEst, side: !sd, plan: plan, ac: plan && st.cupFit, fail: !res.ok, onLoad: !!onLoad };
         if (!n && !plan) { st.hist.pop(); } // nothing changed → no empty undo step
         st.pick = null; st.sel = null; st.lv = null; ok = true;
       } catch (e) { st.autoNote = { err: true }; if (window.console) console.warn('tha-auto', e); }
@@ -23661,19 +23756,19 @@ window.OrthoQRGen = qrcode; })();
     if (os) st.bySide[os] = { pts: st.pts, cup: st.cup, stem: st.stem }; var b = st.bySide[ns];
     if (os && b) { st.pts = b.pts; st.cup = b.cup; st.stem = b.stem; delete st.bySide[ns]; }
     else if (os) { st.pts = {}; st.cup = null; st.stem = null; }
-    if (ns && st.auto && st.auto.filmId === pre().filmId && (!b || !os)) { var n = placeTpl(ns, false); if (n) { var pl = initPlan(); st.autoNote = st.autoNote ? Object.assign({}, st.autoNote, { side: false, n: (st.autoNote.n || 0) + n, plan: pl || st.autoNote.plan, est: !!st.auto.kEst, miss: seq().filter(function (k) { return !getPt(k); }) }) : null; } }
+    if (ns && st.auto && st.auto.filmId === pre().filmId && (!b || !os)) { var n = placeTpl(ns, false); if (n) { var pl = initPlan(); st.autoNote = st.autoNote ? Object.assign({}, st.autoNote, { side: false, n: (st.autoNote.n || 0) + n, plan: pl || st.autoNote.plan, ac: (pl || st.autoNote.plan) && st.cupFit, est: !!st.auto.kEst, miss: seq().filter(function (k) { return !getPt(k); }) }) : null; } }
   }
   /** canal levels placed with an ESTIMATED scale → re-detected once a real calibration exists (if the doctor has not moved them) */
   function refreshK() { var a = st.auto, sd = side(), c = cal(), A = AU(); if (!a || !a.kEst || a.kEst !== sd || !(c.mmPerPx > 0) || !A || a.filmId !== pre().filmId) return false;
-    var ks = TPLK.slice(1), un = ks.every(function (k) { return same(st.pts[k], a.placed[k]); }); a.kEst = null; if (!un) return false;
+    var ks = KK, un = ks.every(function (k) { return same(st.pts[k], a.placed[k]); }); a.kEst = null; if (!un) return false;
     try { var cn = A.canalOnly(pixels(pre()), merged(), sd, c.mmPerPx); if (!cn) return false; push(); cn.forEach(function (l) { var kM = 'K' + l.j + 'M', kL = 'K' + l.j + 'L'; st.pts[kM] = a.placed[kM] = { x: Math.round(l.M.x * 10) / 10, y: Math.round(l.M.y * 10) / 10 }; st.pts[kL] = a.placed[kL] = { x: Math.round(l.L.x * 10) / 10, y: Math.round(l.L.y * 10) / 10 }; a.conf[kM] = a.conf[kL] = l.conf; });
-      initPlan(); if (st.autoNote) st.autoNote.est = false; return true; } catch (e) { return false; } }
+      if (initPlan() && st.autoNote) { st.autoNote.plan = true; st.autoNote.ac = st.cupFit; } if (st.autoNote) st.autoNote.est = false; return true; } catch (e) { return false; } }
   function autoNoteHtml() { var a = st.autoNote; if (st.autoBusy) return '<p class="small thpauto" id="thpAutoNote" role="status">' + esc(t('autoBusy')) + '</p>'; if (!a) return '';
     if (a.err) return '<p class="small thpwarn" id="thpAutoNote" role="status">' + esc(t('autoErr')) + '</p>';
     var L = [esc(a.n || a.plan ? t('autoDone') : t('autoNone'))]; if (a.n) L.push(esc(fmt(t('autoN'), { n: a.n })));
     if (a.low && a.low.length) L.push(esc(fmt(t('autoLow'), { k: a.low.map(function (k) { return nm('n_', k); }).join(', ') })));
     if (a.miss && a.miss.length) L.push(esc(fmt(t('autoMiss'), { k: a.miss.map(function (k) { return nm('n_', k); }).join(', ') })));
-    if (a.noBall) L.push(esc(t('autoNoBall'))); if (a.est) L.push(esc(t('autoEst'))); if (a.side) L.push(esc(t('autoSide'))); if (a.plan) L.push(esc(t('autoPlan'))); if (a.n || a.plan) L.push('<span class="muted">' + esc(t('autoUndo')) + '</span>');
+    if (a.noBall) L.push(esc(t('autoNoBall'))); if (a.est) L.push(esc(t('autoEst'))); if (a.side) L.push(esc(t('autoSide'))); if (a.plan) L.push(esc(t('autoPlan'))); if (a.ac) L.push(esc(t('autoAc'))); if (a.n || a.plan) L.push('<span class="muted">' + esc(t('autoUndo')) + '</span>');
     return '<p class="small thpauto" id="thpAutoNote" role="status">' + L.join(' ') + '</p>'; }
   function autoBtns() { if (!AU()) return ''; var mi = missing().length, any = Object.keys(pre().pts).length + Object.keys(st.pts).length > 0, dis = st.autoBusy ? ' disabled' : '';
     return '<div class="row thpautorow">' + (mi || !any || !side() ? '<button id="thpAuto" class="small primary" title="' + esc(t('autoT')) + '"' + dis + '>' + esc(t('auto')) + '</button>' : '') +
@@ -23732,7 +23827,7 @@ window.OrthoQRGen = qrcode; })();
     var c = st.cup, z = PL.cupSys(st.cupSys).sizes, h = '<div class="thpblk" id="thpCupBlk"><h3 class="thah3">◐ ' + esc(t('cupH')) + ' <span class="muted small">' + esc(PL.cupSys(st.cupSys).name[lang()]) + '</span></h3><div class="row thpctl">';
     if (part === 'tbl') h = '<div class="thpblk" id="thpCupVals">';
     else {
-    h += '<button id="thpCupPlace" class="small' + (c ? '' : ' primary') + '"' + (r.fr ? '' : ' disabled') + '>' + esc(t(c ? 'cupReset' : 'cupPlace')) + '</button>' + (!st.optA ? '<button id="thpAddA" class="small">' + esc(t('cupA')) + '</button>' : '');
+    h += '<button id="thpCupPlace" class="small' + (c ? '' : ' primary') + '"' + (r.fr ? '' : ' disabled') + '>' + esc(t(c ? 'cupReset' : 'cupPlace')) + '</button>' + (!st.optA ? '<button id="thpAddA" class="small">' + esc(t('cupA')) + '</button>' : '') + (c && r.ac && !st.cupFit ? '<button id="thpCupFit" class="small" title="' + esc(t('cupFitT')) + '">' + esc(t('cupFit')) + '</button>' : '');
     if (c) h += '</div><div class="row thpctl"><span class="small">' + esc(t('size')) + '</span><button class="small" id="thpCupM" aria-label="' + esc(t('smaller')) + '">−</button><select id="thpCupSize" aria-label="' + esc(t('size')) + '">' + z.map(function (s) { return '<option value="' + s + '"' + (s === c.size ? ' selected' : '') + '>' + s + ' mm</option>'; }).join('') + '</select><button class="small" id="thpCupP" aria-label="' + esc(t('larger')) + '">＋</button>' +
       '</div><div class="row thpctl"><span class="small">' + esc(t('inc')) + '</span><button class="small" id="thpIncM" aria-label="' + esc(t('inc')) + ' −1°">−</button><input type="number" id="thpInc" min="0" max="80" step="0.5" value="' + c.inc + '" aria-label="' + esc(t('inc')) + ' (°)"><span class="small">°</span><button class="small" id="thpIncP" aria-label="' + esc(t('inc')) + ' +1°">＋</button>';
     h += '</div>'; return h + '</div>'; }
@@ -23792,7 +23887,10 @@ window.OrthoQRGen = qrcode; })();
     // a fresh film opened here (no points yet, not the DEMO) → automatic landmark placement once
     if (v.img && !v.demo && AU() && st.autoFilm !== v.filmId && !Object.keys(v.pts).length && !Object.keys(st.pts).length) { st.autoFilm = v.filmId; st.autoBusy = true; setTimeout(function () { st.autoBusy = false; runAuto('fill', true); }, 0); }
     else if (v.img) st.autoFilm = st.autoFilm || v.filmId;
-    refreshK(); var r = evalNow();
+    refreshK();
+    // landmarks were placed before a scale / side existed → the initial cup + stem appear as soon as both exist (ball, DICOM or ruler set later)
+    if (st.planPend && side() && cal().mmPerPx > 0 && st.auto && st.auto.filmId === v.filmId) { st.planPend = false; if ((!st.cup || !st.stem) && initPlan()) { U().confirmed = null; if (st.autoNote) { st.autoNote.plan = true; st.autoNote.ac = st.cupFit; } } }
+    var r = evalNow();
     if (!v.img) return '<div class="card xhempty" id="thpEmpty"><h3>' + esc(t('noFilm')) + '</h3><ol class="xhsteps">' + t('steps').map(function (x, i) { var dn = (i === 0 && P && side()) || (i === 1 && v.img); return '<li class="' + (dn ? 'done' : '') + '">' + esc(x) + '</li>'; }).join('') + '</ol><p class="small muted">' + esc(t('hint')) + '</p>' + sideHtml() + '</div>';
     var nx = nextPt(), mi = missing();
     var prompt = !side() ? '<p class="xhprompt" id="thpPrompt" data-k="">👉 ' + esc(t('needSide')) + '</p>' : nx ? '<p class="xhprompt" id="thpPrompt" data-k="' + nx + '">👉 ' + esc(nm('p_', nx)) + '</p>' : '<p class="small muted" id="thpPrompt" data-k="">✓ ' + esc(t('allSet')) + '</p>';
@@ -23822,7 +23920,7 @@ window.OrthoQRGen = qrcode; })();
     numIn('thpBallMm', function (x) { if (x > 0) { pre().ballMm = x; U().confirmed = null; rerender(); } }); numIn('thpMag', function (x) { if (x >= 1 && x <= 1.6) { st.mag = x; rerender(); } }); numIn('thpCalMm', function (x) { if (x > 0) { pre().calMm = x; rerender(); } });
     on('thpBallSet', function () { push(); ['B1', 'B2', 'B3'].forEach(function (k) { delete pre().pts[k]; }); st.pick = 'B1'; st.sel = null; if (st.calMode === 'auto') st.calMode = 'ball'; rerender(); });
     on('thpRulerSet', function () { push(); delete pre().pts.CAL1; delete pre().pts.CAL2; st.pick = 'CAL1'; st.sel = null; rerender(); });
-    on('thpCupPlace', placeCup); on('thpAddA', function () { st.optA = true; st.pick = 'A1'; st.sel = null; rerender(); });
+    on('thpCupPlace', placeCup); on('thpCupFit', fitCupBtn); on('thpAddA', function () { st.optA = true; st.pick = 'A1'; st.sel = null; rerender(); });
     on('thpCupM', function () { stepCup(-1); }); on('thpCupP', function () { stepCup(1); }); if ($('thpCupSize')) $('thpCupSize').onchange = function () { setCup({ size: +this.value }); };
     on('thpIncM', function () { setCup({ inc: st.cup.inc - 1 }); }); on('thpIncP', function () { setCup({ inc: st.cup.inc + 1 }); }); numIn('thpInc', function (x) { setCup({ inc: x }); });
     on('thpStemPlace', placeStem); on('thpLld0', lld0); on('thpStemM', function () { stepStem(-1); }); on('thpStemP', function () { stepStem(1); }); if ($('thpStemSize')) $('thpStemSize').onchange = function () { setStem({ size: this.value }); };
@@ -23833,7 +23931,7 @@ window.OrthoQRGen = qrcode; })();
     if ($('thpStemSys')) $('thpStemSys').onchange = function () { var v = this.value, f = PL.stemFamilies().filter(function (q) { return q.fam === v; })[0]; if (f) setStemSys(f.variants[0]); };
     document.querySelectorAll('[data-thpvar]').forEach(function (b) { b.onclick = function () { setStemSys(b.dataset.thpvar); }; });
     numIn('thpOsteo', function (x) { setStem({ osteo: x }); }); numIn('thpMl', function (x) { setStem({ ml: x }); });
-    on('thpUndo', undo); on('thpReset', resetPlan); on('thpDel', function () { var k = st.sel; push(); setPt(k, null); st.sel = null; st.pick = k; rerender(); });
+    on('thpUndo', undo); on('thpReset', resetPlan); on('thpDel', function () { var k = st.sel; push(); setPt(k, null); acChanged(k); st.sel = null; st.pick = k; rerender(); });
     on('thpConfirm', function () { if (H().confirm()) st.msg = ''; }); on('thpSave', function () { st.msg = ''; var rec = H().save(); if (!rec) { var m = U().msg; say(m); } }); on('thpPrint', openSheet);
     bindCanvas(); drawCv();
   }
@@ -23906,7 +24004,7 @@ window.OrthoQRGen = qrcode; })();
     var hit = function (q, touch) {
       var R0 = touch ? 24 : 16, best = null, bd = R0, m = merged(), r = st.last || evalNow(), c = r.cal;
       allKeys().forEach(function (k) { var p = m[k]; if (!p) return; var s = scr(p), d = Math.hypot(s.x - q.x, s.y - q.y); if (d < bd) { bd = d; best = k; } });
-      if (c.mmPerPx > 0 && r.cupG) { var SL = scr(PL.pxP(r.cupG.SL, c)), dh = Math.hypot(SL.x - q.x, SL.y - q.y); if (dh < R0 && (!best || dh <= bd || st.sel === 'cup')) return 'cupR'; } // the rim handle wins over a nearby landmark
+      if (c.mmPerPx > 0 && r.cupG) { var SL = scr(PL.pxP(r.cupG.SL, c)), dh = Math.hypot(SL.x - q.x, SL.y - q.y); if (dh < R0 && (!best || dh + (st.sel === 'cup' ? 0 : (touch ? 14 : 9)) < bd)) return 'cupR'; } // a landmark (AR / A1–A3 often sit right at the superolateral rim) wins unless the handle is clearly closer; with the cup selected the closer one wins
       if (best) return best; if (!(c.mmPerPx > 0)) return null; var ip = toImg(q), im = PL.mmP(ip, c);
       
       var inCup = r.cupG && Math.hypot(im.x - r.cupG.c.x, im.y - r.cupG.c.y) < r.cupG.R, inStem = r.stemG && (pip(im, r.stemG.outline) || Math.hypot(im.x - r.stemG.head.x, im.y - r.stemG.head.y) < r.stemG.headR);
@@ -23931,19 +24029,19 @@ window.OrthoQRGen = qrcode; })();
       // a tap on something: the cup handle always selects the cup; with a point still to place, a tap on a point / the cup / stem body places it
       if (gs.type === 'maybe') { if (gs.k === 'cupR' || !nextPt()) { st.sel = gs.k === 'cupR' ? 'cup' : gs.k; rerender(); return; } gs = { type: 'tap' }; }
       if (gs.type === 'drag') { st.sel = gs.k === 'cupR' ? 'cup' : gs.k; rerender(); return; }
-      if (gs.type === 'tap') { var k = nextPt(); if (!k) { st.sel = null; rerender(); return; } var p = toImg(q); if (p.x < 0 || p.y < 0 || p.x > v.W || p.y > v.H) return; push(); setPt(k, p); st.pick = afterPlace(k); st.sel = null; rerender(); }
+      if (gs.type === 'tap') { var k = nextPt(); if (!k) { st.sel = null; rerender(); return; } var p = toImg(q); if (p.x < 0 || p.y < 0 || p.x > v.W || p.y > v.H) return; push(); setPt(k, p); acChanged(k); st.pick = afterPlace(k); st.sel = null; rerender(); }
     };
     cv.onpointercancel = function (e) { delete ptr[e.pointerId]; gest = null; };
     cv.onwheel = function (e) { e.preventDefault(); zoom(e.deltaY < 0 ? 1.15 : 1 / 1.15, rel(e)); };
     cv.onkeydown = keyNudge;
   }
   function dragTo(gs, ip) {
-    var c = (st.last || evalNow()).cal; if (gs.k === 'cup') { st.cup.x = gs.cup.x + (ip.x - gs.img.x); st.cup.y = gs.cup.y + (ip.y - gs.img.y); return; }
+    var c = (st.last || evalNow()).cal; if (gs.k === 'cup' || gs.k === 'cupR') st.cupFit = false; if (gs.k === 'cup') { st.cup.x = gs.cup.x + (ip.x - gs.img.x); st.cup.y = gs.cup.y + (ip.y - gs.img.y); return; }
     if (gs.k === 'cupR') { var fr = st.last.fr; if (!fr) return; var cm = PL.mmP(st.cup, c), q = PL.mmP(ip, c), d = { x: q.x - cm.x, y: q.y - cm.y }, rr = Math.hypot(d.x, d.y);
       st.cup.size = PL.snapCup(2 * rr, st.cupSys); var inc = Math.atan2(d.x * fr.cran.x + d.y * fr.cran.y, d.x * fr.lat.x + d.y * fr.lat.y) * 180 / Math.PI; st.cup.inc = Math.max(0, Math.min(80, Math.round(inc * 2) / 2)); return; }
     if (gs.k === 'stem') { var fm = st.last.fem; if (!fm) return; var a = PL.mmP(gs.img, c), b = PL.mmP(ip, c), dd = { x: b.x - a.x, y: b.y - a.y };
       st.stem.osteo = Math.max(-10, Math.min(50, Math.round((gs.stem.osteo - (dd.x * fm.a.x + dd.y * fm.a.y)) * 10) / 10)); st.stem.ml = Math.max(-12, Math.min(12, Math.round((gs.stem.ml + (dd.x * fm.m.x + dd.y * fm.m.y)) * 10) / 10)); return; }
-    setPt(gs.k, ip);
+    setPt(gs.k, ip); acChanged(gs.k);
   }
   function keyNudge(e) {
     var k = e.key, r = st.last || evalNow(), c = r.cal, mmpx = c.mmPerPx > 0 ? c.mmPerPx : 0.2, stepMm = e.shiftKey ? 2 : 0.5, sp = stepMm / mmpx, dir = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[k];
@@ -23952,15 +24050,15 @@ window.OrthoQRGen = qrcode; })();
     if (k === 'Escape') { st.sel = null; st.pick = null; rerender(); focusCv(); return; }
     if (!st.sel) return;
     if (st.sel === 'cup' && st.cup) {
-      if (dir) { e.preventDefault(); push(); st.cup.x += dir[0] * sp; st.cup.y += dir[1] * sp; live(); return; }
+      if (dir) { e.preventDefault(); push(); st.cupFit = false; st.cup.x += dir[0] * sp; st.cup.y += dir[1] * sp; live(); return; }
       if (k === '+' || k === '=') { e.preventDefault(); stepCup(1); focusCv(); return; } if (k === '-' || k === '_') { e.preventDefault(); stepCup(-1); focusCv(); return; }
       if (k === '[' || k === ']') { e.preventDefault(); setCup({ inc: st.cup.inc + (k === ']' ? 1 : -1) }); focusCv(); return; } return; }
     if (st.sel === 'stem' && st.stem) {
       if (dir) { e.preventDefault(); push(); var fm = r.fem, scr = { x: dir[0], y: dir[1] }; if (fm) { st.stem.osteo = Math.round((st.stem.osteo - (scr.x * fm.a.x + scr.y * fm.a.y) * stepMm) * 10) / 10; st.stem.ml = Math.max(-12, Math.min(12, Math.round((st.stem.ml + (scr.x * fm.m.x + scr.y * fm.m.y) * stepMm) * 10) / 10)); } live(); return; }
       if (k === '+' || k === '=') { e.preventDefault(); stepStem(1); focusCv(); return; } if (k === '-' || k === '_') { e.preventDefault(); stepStem(-1); focusCv(); return; } return; }
     var p = getPt(st.sel); if (!p) return;
-    if (dir) { e.preventDefault(); push(); setPt(st.sel, { x: p.x + dir[0] * sp / 2, y: p.y + dir[1] * sp / 2 }); live(); return; }
-    if (k === 'Delete' || k === 'Backspace') { e.preventDefault(); var kk = st.sel; push(); setPt(kk, null); st.sel = null; st.pick = kk; rerender(); focusCv(); }
+    if (dir) { e.preventDefault(); push(); setPt(st.sel, { x: p.x + dir[0] * sp / 2, y: p.y + dir[1] * sp / 2 }); acChanged(st.sel); live(); return; }
+    if (k === 'Delete' || k === 'Backspace') { e.preventDefault(); var kk = st.sel; push(); setPt(kk, null); acChanged(kk); st.sel = null; st.pick = kk; rerender(); focusCv(); }
   }
   function focusCv() { var cv = $('thpCv'); if (cv) cv.focus({ preventScroll: true }); }
   // ---------- record ----------
