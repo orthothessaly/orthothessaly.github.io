@@ -139,6 +139,7 @@ footer{text-align:center;color:var(--muted);font-size:.75rem;padding:14px}
 .srcnote{font-size:.78rem;color:var(--muted)}
 .srcnote.official::before{content:"● ";color:#1f9d55}
 .srcnote.rendering::before{content:"● ";color:#3b82f6}
+.srcnote.translation::before{content:'● ';color:#d97706}
 .srcnote.own::before{content:"● ";color:#9aa9b0}
 .srcnote a{color:var(--brand)}
 .insthead{display:flex;flex-wrap:wrap;align-items:center;gap:8px;flex:1 1 100%}
@@ -2578,6 +2579,100 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
     score: function (a) { var s = { 'function': isNum(a.AN1) ? a.AN1 : null, pain: isNum(a.AN2) ? a.AN2 : null, satisfaction: isNum(a.AN3) ? a.AN3 : null }; s.improved = s['function'] == null ? null : (s['function'] >= 6 ? 1 : 0); return { total: null, valid: s['function'] != null || s.satisfaction != null, subscales: s, notes: [] }; } };
 
   // =====================================================================
+  // WORC (Western Ontario Rotator Cuff Index; Kirkley et al., Clin J Sport Med 2003) and ASES patient self-report section
+  // (Richards et al., J Shoulder Elbow Surg 1994; Michener et al. 2002) – rotator cuff tears (arthroscopic and open repair alike).
+  // Greek: UNVALIDATED translation of the English originals (inst.greek = 'translation'; flagged on the doctor side only). The seven WORC items
+  // that form the Short-WORC (items 11–16, 18) use the published Greek Short-WORC wording (Karanasios et al., Arch Hellenic Med 2024;41:33) verbatim.
+  // =====================================================================
+  var WSEC = { physical: L('Σωματικά συμπτώματα', 'Physical symptoms'), sports: L('Αθλητισμός / ψυχαγωγία', 'Sports / recreation'), work: L('Εργασία', 'Work'), lifestyle: L('Τρόπος ζωής', 'Lifestyle'), emotions: L('Συναισθήματα', 'Emotions') };
+  var WORC_ITEMS = [
+    ['physical', 'Πόσο οξύ (διαπεραστικό) πόνο νιώθετε στον ώμο σας;', 'How much sharp pain do you experience in your shoulder?', 'Κανένας πόνος', 'Μέγιστος πόνος', 'No pain', 'Extreme pain'],
+    ['physical', 'Πόσο συνεχή, επίμονο πόνο νιώθετε στον ώμο σας;', 'How much constant, nagging pain do you experience in your shoulder?', 'Κανένας πόνος', 'Μέγιστος πόνος', 'No pain', 'Extreme pain'],
+    ['physical', 'Πόση αδυναμία νιώθετε στον ώμο σας;', 'How much weakness do you experience in your shoulder?', 'Καθόλου αδυναμία', 'Μέγιστη αδυναμία', 'No weakness', 'Extreme weakness'],
+    ['physical', 'Πόση δυσκαμψία νιώθετε στον ώμο σας;', 'How much stiffness do you experience in your shoulder?', 'Καθόλου δυσκαμψία', 'Μέγιστη δυσκαμψία', 'No stiffness', 'Extreme stiffness'],
+    ['physical', 'Πόσο έντονο αίσθημα κριγμών, τριβής ή τριγμών νιώθετε στον ώμο σας;', 'How much clicking, grinding, or crunching do you experience in your shoulder?', 'Κανένα', 'Μέγιστο', 'None', 'Extreme'],
+    ['physical', 'Πόση ενόχληση νιώθετε στον αυχένα σας εξαιτίας του ώμου σας;', 'How much discomfort do you experience in your neck because of your shoulder?', 'Καθόλου ενόχληση', 'Μέγιστη ενόχληση', 'No discomfort', 'Extreme discomfort'],
+    ['sports', 'Πόσο έχει επηρεαστεί το επίπεδο φυσικής σας κατάστασης εξαιτίας του ώμου σας;', 'How much has your shoulder affected your fitness level?', 'Καθόλου', 'Μέγιστα', 'Not affected', 'Extremely affected'],
+    ['sports', 'Πόσο έχει επηρεαστεί η ικανότητά σας να πετάτε δυνατά ή μακριά εξαιτίας του ώμου σας;', 'How much has your shoulder affected your ability to throw hard or far?', 'Καθόλου', 'Μέγιστα', 'Not affected', 'Extremely affected'],
+    ['sports', 'Πόση δυσκολία έχετε όταν κάποιος ή κάτι έρχεται σε επαφή με τον ώμο σας;', 'How much difficulty do you have with someone or something coming in contact with your shoulder?', 'Κανένας φόβος', 'Μέγιστος φόβος', 'No fear', 'Extremely fearful'],
+    ['sports', 'Πόση δυσκολία έχετε να κάνετε κάμψεις (push-ups) ή άλλες έντονες ασκήσεις για τον ώμο εξαιτίας του ώμου σας;', 'How much difficulty do you experience doing push-ups or other strenuous shoulder exercises because of your shoulder?', 'Καθόλου δυσκολία', 'Μέγιστη δυσκολία', 'No difficulty', 'Extreme difficulty'],
+    // ---- WORK (11–14) – Greek wording of 11, 12, 13, 14 = published Greek Short-WORC items 1–4 (verbatim) ----
+    ['work', 'Πόση δυσκολία βιώνετε στις καθημερινές δραστηριότητες που αφορούν στο σπίτι ή στην αυλή;', 'How much difficulty do you experience in daily activities about the house or yard?', 'Καθόλου δυσκολία', 'Μέγιστη δυσκολία', 'No difficulty', 'Extreme difficulty'],
+    ['work', 'Πόση δυσκολία βιώνετε όταν εργάζεστε σε θέσεις πάνω από το ύψος του ώμου;', 'How much difficulty do you experience working above your head?', 'Καθόλου δυσκολία', 'Μέγιστη δυσκολία', 'No difficulty', 'Extreme difficulty'],
+    ['work', 'Πόσο χρησιμοποιείτε το μη εμπλεκόμενο χέρι σας για να αντισταθμίσετε το τραυματισμένο σας;', 'How much do you use your uninvolved arm to compensate for your injured one?', 'Καθόλου', 'Συνεχώς', 'Not at all', 'Constant'],
+    ['work', 'Πόση δυσκολία βιώνετε στο να σηκώνετε βαριά αντικείμενα κρατώντας τα στο επίπεδο του ώμου ή κάτω από αυτό;', 'How much difficulty do you experience lifting heavy objects from the ground or below shoulder level?', 'Καθόλου δυσκολία', 'Μέγιστη δυσκολία', 'No difficulty', 'Extreme difficulty'],
+    // ---- LIFESTYLE (15–18) – 15, 16, 18 = published Greek Short-WORC items 5, 6, 7 (verbatim) ----
+    ['lifestyle', 'Πόση δυσκολία έχετε να κοιμηθείτε εξ αιτίας του ώμου σας;', 'How much difficulty do you have sleeping because of your shoulder?', 'Καθόλου δυσκολία', 'Μέγιστη δυσκολία', 'No difficulty', 'Extreme difficulty'],
+    ['lifestyle', 'Πόση δυσκολία βιώνετε με το να φτιάξετε τα μαλλιά σας εξ αιτίας του ώμου σας;', 'How much difficulty have you experienced with styling your hair because of your shoulder?', 'Καθόλου δυσκολία', 'Μέγιστη δυσκολία', 'No difficulty', 'Extreme difficulty'],
+    ['lifestyle', 'Πόση δυσκολία έχετε όταν παίζετε έντονα, με σπρωξίματα και πειράγματα, με την οικογένεια και τους φίλους σας;', 'How much difficulty do you have "roughhousing or horsing around" with family and friends?', 'Καθόλου δυσκολία', 'Μέγιστη δυσκολία', 'No difficulty', 'Extreme difficulty'],
+    ['lifestyle', 'Πόση δυσκολία έχετε να ντυθείτε ή να ξεντυθείτε;', 'How much difficulty do you have dressing or undressing?', 'Καθόλου δυσκολία', 'Μέγιστη δυσκολία', 'No difficulty', 'Extreme difficulty'],
+    ['emotions', 'Πόση απογοήτευση νιώθετε εξαιτίας του ώμου σας;', 'How much frustration do you feel because of your shoulder?', 'Καθόλου απογοήτευση', 'Μέγιστη απογοήτευση', 'No frustration', 'Extreme frustration'],
+    ['emotions', 'Πόσο πεσμένος/η ψυχολογικά ή στεναχωρημένος/η νιώθετε εξαιτίας του ώμου σας;', 'How "down in the dumps" or depressed do you feel because of your shoulder?', 'Καθόλου', 'Μέγιστα', 'None', 'Extreme'],
+    ['emotions', 'Πόσο ανήσυχος/η ή προβληματισμένος/η είστε για την επίδραση του ώμου σας στο επάγγελμα ή την εργασία σας;', 'How worried or concerned are you about the effect of your shoulder on your occupation or work?', 'Καθόλου', 'Πάρα πολύ', 'Not at all', 'Extremely concerned']];
+  var WORC_DOM = { physical: [1, 6], sports: [7, 10], work: [11, 14], lifestyle: [15, 18], emotions: [19, 21] };
+  var WORC_SHORT = [11, 12, 13, 14, 15, 16, 18]; // the 7 Short-WORC items (Work 11–14, Lifestyle 15, 16, 18)
+  function wIds(a, b) { var o = []; for (var i = a; i <= b; i++) o.push('W' + i); return o; }
+  /** WORC (Kirkley 2003): 21 VAS items 0–100 (0 = no symptom, 100 = extreme), 5 domains; raw total 0–2100 (lower = better);
+   *  % score = (2100 − raw) / 2100 × 100 (100 = best; this is the instrument total). Short-WORC (7 items, 0–700; Karanasios 2024: sum / 700 × 100 %). All 21 required. */
+  function scoreWorc(ans) {
+    var all = wIds(1, 21), a = answered(ans, all);
+    if (a.length < 21) return { total: null, valid: false, subscales: {}, notes: [note('Απαιτούνται και οι 21 απαντήσεις.', 'All 21 items required.')] };
+    var subs = { raw: 0 }, dsum = function (ids) { return sum(ids.map(function (id) { return ans[id]; })); };
+    subs.raw = dsum(all);
+    Object.keys(WORC_DOM).forEach(function (k) { subs[k] = dsum(wIds(WORC_DOM[k][0], WORC_DOM[k][1])); });
+    subs.shortRaw = dsum(WORC_SHORT.map(function (n) { return 'W' + n; }));
+    subs.shortPct = r1(subs.shortRaw / 700 * 100);
+    return { total: r1((2100 - subs.raw) / 2100 * 100), valid: true, subscales: subs, notes: [] };
+  }
+  I.WORC = { id: 'WORC', name: L('WORC – Western Ontario Rotator Cuff Index'), short: 'WORC', joint: 'shoulder', greek: 'translation',
+    source: src('translation', 'Kirkley et al. Clin J Sport Med 2003;13:84 (original) · Short-WORC: Karanasios et al. Arch Hellenic Med 2024;41:33 (Greek)', 'https://doi.org/10.1097/00042752-200303000-00004'),
+    instructions: L('Οι παρακάτω ερωτήσεις αφορούν τα σωματικά συμπτώματα που έχετε στον ώμο σας, το πώς ο ώμος σας έχει επηρεάσει την εργασία, τον αθλητισμό και τις ψυχαγωγικές σας δραστηριότητες, πόσο έχει αλλάξει τον τρόπο ζωής σας και πώς νιώθετε συναισθηματικά εξαιτίας του. Απαντήστε με βάση το πώς νιώθατε την τελευταία εβδομάδα. Σε κάθε ερώτηση μετακινήστε τον δείκτη στο σημείο της γραμμής που δείχνει σε ποιο βαθμό το έχετε νιώσει.',
+      'The following questions concern the physical symptoms you have experienced, how your shoulder has affected your work, sports or recreational activities, the amount that your shoulder has affected or changed your lifestyle, and your emotions with regards to your shoulder. Please answer these questions based on how you have felt in the past week. For each question, mark on the line to what degree you have experienced these factors.'),
+    items: WORC_ITEMS.map(function (r, i) { return { id: 'W' + (i + 1), sec: WSEC[r[0]], text: L(r[1], r[2]), type: 'vas', min: 0, max: 100, better: 'low', anchors: [L(r[3], r[5]), L(r[4], r[6])] }; }),
+    range: [0, 100], better: 'high', primary: 'total', chart: ['total'],
+    fmt: function (r) { return r.total == null ? L('Δεν βαθμολογείται', 'Not scored') : L(r.total + ' / 100 (WORC %)', r.total + ' / 100 (WORC %)'); },
+    subNames: { raw: L('Ακατέργαστο σύνολο WORC (0–2100, υψηλότερο = χειρότερο)', 'WORC raw total (0–2100, higher = worse)'), physical: L('Σωματικά συμπτώματα (0–600, υψηλότερο = χειρότερο)', 'Physical symptoms (0–600, higher = worse)'),
+      sports: L('Αθλητισμός / ψυχαγωγία (0–400, υψηλότερο = χειρότερο)', 'Sports / recreation (0–400, higher = worse)'), work: L('Εργασία (0–400, υψηλότερο = χειρότερο)', 'Work (0–400, higher = worse)'),
+      lifestyle: L('Τρόπος ζωής (0–400, υψηλότερο = χειρότερο)', 'Lifestyle (0–400, higher = worse)'), emotions: L('Συναισθήματα (0–300, υψηλότερο = χειρότερο)', 'Emotions (0–300, higher = worse)'),
+      shortRaw: L('Short-WORC (0–700, υψηλότερο = χειρότερο)', 'Short-WORC (0–700, higher = worse)'), shortPct: L('Short-WORC % (σύνολο/700 × 100, υψηλότερο = χειρότερο)', 'Short-WORC % (total/700 × 100, higher = worse)') },
+    scoring: L('21 οπτικές αναλογικές κλίμακες 0–100 (0 = κανένα σύμπτωμα, 100 = μέγιστο) σε 5 τομείς: σωματικά συμπτώματα 6, αθλητισμός/ψυχαγωγία 4, εργασία 4, τρόπος ζωής 4, συναισθήματα 3. Ακατέργαστο σύνολο 0–2100 (χαμηλότερο = καλύτερο). Βαθμολογία % = (2100 − ακατέργαστο σύνολο) / 2100 × 100 (100 = καλύτερο)· είναι το σύνολο που εμφανίζεται. Short-WORC = άθροισμα των 7 ερωτήσεων 11, 12, 13, 14, 15, 16, 18 (0–700, υψηλότερο = χειρότερο) και % = άθροισμα / 700 × 100. Απαιτούνται και οι 21 απαντήσεις.',
+      '21 visual analogue scales 0–100 (0 = no symptom, 100 = extreme) in 5 domains: physical symptoms 6, sports/recreation 4, work 4, lifestyle 4, emotions 3. Raw total 0–2100 (lower = better). % score = (2100 − raw total) / 2100 × 100 (100 = best); this is the total shown. Short-WORC = sum of the 7 items 11, 12, 13, 14, 15, 16, 18 (0–700, higher = worse); % = sum / 700 × 100. All 21 items required.'),
+    score: scoreWorc };
+
+  // ---- ASES patient self-report (Richards 1994; Michener 2002): pain VAS 0–10 + 10 activities of daily living 0–3 ----
+  var ASES_ADL = [
+    ['να φορέσετε πανωφόρι (π.χ. σακάκι ή μπουφάν)', 'put on a coat'],
+    ['να κοιμηθείτε ξαπλωμένος/η πάνω στον πάσχοντα ώμο', 'sleep on your painful or affected side'],
+    ['να πλύνετε την πλάτη σας ή να κουμπώσετε το σουτιέν πίσω στην πλάτη', 'wash your back / do up your bra in back'],
+    ['να φροντίσετε μόνος/η σας την προσωπική υγιεινή στην τουαλέτα', 'manage toileting'],
+    ['να χτενιστείτε', 'comb your hair'],
+    ['να φτάσετε σε ψηλό ράφι', 'reach a high shelf'],
+    ['να σηκώσετε βάρος 4,5 kg (10 λίβρες) πάνω από το ύψος του ώμου σας', 'lift 10 lbs (4.5 kg) above shoulder level'],
+    ['να πετάξετε μια μπάλα από ψηλά (με το χέρι πάνω από τον ώμο)', 'throw a ball overhand'],
+    ['να κάνετε τη συνηθισμένη σας εργασία', 'do your usual work'],
+    ['να ασχοληθείτε με το συνηθισμένο σας άθλημα ή ψυχαγωγική δραστηριότητα', 'do your usual sport / leisure activity']];
+  var ASES_OPTS = opts(['Δεν μπορώ να το κάνω', 'Πολύ δύσκολο', 'Κάπως δύσκολο', 'Καθόλου δύσκολο'], ['Unable to do', 'Very difficult to do', 'Somewhat difficult', 'Not difficult'], [0, 1, 2, 3]);
+  var ASEC = { pain: L('Πόνος', 'Pain'), fn: L('Καθημερινές δραστηριότητες', 'Activities of daily living') };
+  /** ASES (Richards 1994): pain VAS 0–10 → (10 − VAS) × 5 (0–50); 10 ADL items 0–3 → sum × 5/3 (0–50); total 0–100 (100 = best). All 11 required. */
+  function scoreAses(ans) {
+    var ids = range(11, function (i) { return 'A' + i; }), a = answered(ans, ids);
+    if (a.length < 11) return { total: null, valid: false, subscales: {}, notes: [note('Απαιτούνται και οι 11 απαντήσεις (πόνος + 10 δραστηριότητες).', 'All 11 items required (pain + 10 activities).')] };
+    var adl = sum(range(10, function (i) { return ans['A' + (i + 1)]; }));
+    return { total: r1((10 - ans.A1) * 5 + adl * 5 / 3), valid: true, subscales: { pain: r1((10 - ans.A1) * 5), 'function': r1(adl * 5 / 3) }, notes: [] };
+  }
+  I.ASES = { id: 'ASES', name: L('ASES – American Shoulder and Elbow Surgeons Standardized Shoulder Assessment Form (αυτοαναφερόμενο μέρος)', 'ASES – American Shoulder and Elbow Surgeons Standardized Shoulder Assessment Form (patient self-report section)'), short: 'ASES', joint: 'shoulder', greek: 'translation',
+    source: src('translation', 'Richards et al. J Shoulder Elbow Surg 1994;3:347 · Michener et al. J Shoulder Elbow Surg 2002;11:587', 'https://doi.org/10.1016/S1058-2746(09)80019-0'),
+    instructions: L('Οι ερωτήσεις αφορούν τον ώμο που πάσχει (τον ώμο που χειρουργήθηκε ή θα χειρουργηθεί). Στην πρώτη ερώτηση μετακινήστε τον δείκτη στο σημείο που δείχνει πόσο πόνο έχετε. Στις υπόλοιπες επιλέξτε πόσο δύσκολο είναι για εσάς να κάνετε κάθε δραστηριότητα.',
+      'The questions concern your affected shoulder (the shoulder that was or will be operated). For the first question move the marker to the point that shows how much pain you have. For the others choose how difficult each activity is for you.'),
+    items: [{ id: 'A1', sec: ASEC.pain, text: L('Πόσο έντονος είναι ο πόνος στον ώμο σας;', 'How severe is your pain?'), type: 'nrs', min: 0, max: 10, better: 'low', anchors: [L('Καθόλου πόνος', 'No pain at all'), L('Ο χειρότερος δυνατός πόνος', 'Pain as bad as it can be')] }]
+      .concat(ASES_ADL.map(function (r, i) { return item('A' + (i + 2), 'Πόσο δύσκολο είναι για εσάς ' + r[0] + ';', 'Is it difficult for you to ' + r[1] + '?', ASES_OPTS, { sec: ASEC.fn }); })),
+    range: [0, 100], better: 'high', primary: 'total', chart: ['total', 'pain', 'function'],
+    subNames: { pain: L('Πόνος (/50)', 'Pain (/50)'), 'function': L('Λειτουργικότητα (/50)', 'Function (/50)') },
+    scoring: L('Πόνος: κλίμακα 0–10 → (10 − πόνος) × 5 (0–50). Λειτουργικότητα: 10 δραστηριότητες 0–3 (0 = δεν μπορώ, 3 = καθόλου δύσκολο) → άθροισμα × 5/3 (0–50). Σύνολο 0–100 (100 = καλύτερο). Απαιτούνται και οι 11 απαντήσεις.',
+      'Pain: 0–10 scale → (10 − pain) × 5 (0–50). Function: 10 activities 0–3 (0 = unable, 3 = not difficult) → sum × 5/3 (0–50). Total 0–100 (100 = best). All 11 items required.'),
+    score: scoreAses };
+
+  // =====================================================================
   // PROCEDURES, TIMEPOINTS, COMPLETION, DEMO SEED HELPERS
   // =====================================================================
   // The 2011 KSS pre-operative form has no satisfaction section.
@@ -2619,7 +2714,7 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
     ACL: { core: ['IKDC', 'MARX', 'EQ5D5L', 'PASS', 'ACLRSI'], optional: ['KOOS', 'LYSHOLM', 'TEGNER', 'VAS'],
       tps: [{ id: 'pre', req: true }, { id: '3m', req: false }, { id: '6m', req: true }, { id: '1y', req: true }, { id: '2y', req: true }],
       at: { ACLRSI: ['6m', '1y', '2y'] }, refs: ['PANTHER', 'PANTHER_RTS'] },
-    UL: { core: ['OSS', 'CONSTANT', 'EQ5D5L', 'VAS', 'ANCHOR'], optional: ['QDASH', 'DASH', 'OES'],
+    UL: { core: ['OSS', 'CONSTANT', 'EQ5D5L', 'VAS', 'ANCHOR'], optional: ['QDASH', 'DASH', 'OES', 'WORC', 'ASES'],
       tps: [{ id: 'pre', req: true }, { id: '3m', req: true }, { id: '6m', req: false }, { id: '1y', req: true }, { id: '2y', req: false }],
       at: {}, refs: ['LROI', 'SECEC', 'ICHOM'] }
   };
@@ -2652,6 +2747,7 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
     FJS12: [{ procs: ['TKA'], mcid: 10, mdc: 12, pass: { v: 22, op: '>=', at: ['6m', '1y', '2y'] } }, { procs: ['THA'], mcid: 18, mdc: 8, pass: { v: 29, op: '>=', at: ['6m', '1y', '2y'] } }],
     HHS: [{ procs: ['THA'], mcid: 18 }],
     CONSTANT: [{ procs: ['UL'], ul: ['cuff'], mcid: 10.4 }],
+    WORC: [{ procs: ['UL'], ul: ['cuff'], mcid: 13.1 }], // 275 / 2100 x 100 (the WORC % score is the instrument total)
     DASH: [{ procs: ['UL'], mcid: 11, mdc: 9.04 }],
     QDASH: [{ procs: ['UL'], mcid: 12, mdc: 9.03 }]
   };
@@ -2839,7 +2935,7 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
     scoreInstrument: scoreInstrument, primaryValue: primaryValue, completion: completion, tpDate: tpDate, addDays: addDays, appliesAt: appliesAt,
     synthAnswers: synthAnswers, mulberry32: mulberry32, interpret: interpret, visibleItems: visibleItems, SUBNAMES: SUBNAMES,
     PROTOCOLS: PROTOCOLS, WINDOWS: WINDOWS, THRESHOLDS: THRESHOLDS, UL_TYPES: UL_TYPES, thresholdFor: thresholdFor, thresholdText: thresholdText, cohortStats: cohortStats, baselineSub: baselineSub, REFS: REFS, protocolStatus: protocolStatus, scheduleSummary: scheduleSummary, patientSet: patientSet, meaningful: meaningful, daysBetween: daysBetween,
-    _: { scoreOxford12: scoreOxford12, scoreKoosLike: scoreKoosLike, scoreJR: scoreJR, scoreWomac: scoreWomac, scoreKss2011: scoreKss2011, scoreEq5d5l: scoreEq5d5l, scoreTegner: scoreTegner, scoreLysholm: scoreLysholm, scoreIkdc: scoreIkdc, scoreHhs: scoreHhs, hhsRomPoints: hhsRomPoints, scoreDash: scoreDash, scoreQuickDash: scoreQuickDash, scoreFjs: scoreFjs, scoreAclRsi: scoreAclRsi, scoreVas: scoreVas, scoreConstant: scoreConstant, constantStrengthPoints: constantStrengthPoints, scoreIhot12: scoreIhot12, scoreOes: scoreOes }
+    _: { scoreOxford12: scoreOxford12, scoreKoosLike: scoreKoosLike, scoreJR: scoreJR, scoreWomac: scoreWomac, scoreKss2011: scoreKss2011, scoreEq5d5l: scoreEq5d5l, scoreTegner: scoreTegner, scoreLysholm: scoreLysholm, scoreIkdc: scoreIkdc, scoreHhs: scoreHhs, hhsRomPoints: hhsRomPoints, scoreDash: scoreDash, scoreQuickDash: scoreQuickDash, scoreFjs: scoreFjs, scoreAclRsi: scoreAclRsi, scoreVas: scoreVas, scoreConstant: scoreConstant, constantStrengthPoints: constantStrengthPoints, scoreIhot12: scoreIhot12, scoreOes: scoreOes, scoreWorc: scoreWorc, scoreAses: scoreAses }
   };
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
@@ -7780,7 +7876,7 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
       resetQ: 'Διαγραφή όλων των τοπικών demo δεδομένων (υποβολές, προσκλήσεις, λογαριασμοί προσομοίωσης) και επαναφορά των 8 συνθετικών ασθενών;', tabMeasure: 'Μέτρηση', tabProms: 'Ερωτηματολόγια', tabDash: 'Dashboard ιατρού', tabXray: 'Ακτινογραφίες',
       setupT: 'Ερωτηματολόγια ασθενή (PROMs)', pid: 'Κωδικός ασθενή (demo)', pidPh: 'π.χ. DEMO-ACL-01 ή νέος κωδικός', proc: 'Επέμβαση', tp: 'Χρονικό σημείο', surg: 'Ημ/νία επέμβασης (νέος ασθενής)', start: 'Συνέχεια', newPt: 'νέος demo ασθενής',
       recT: 'Προτεινόμενα ερωτηματολόγια', otherT: 'Επιπλέον διαθέσιμα', fillAll: 'Συμπλήρωση όλων με τη σειρά', fill: 'Συμπλήρωση', refill: 'Ξανά', doneAt: 'Συμπληρώθηκε',
-      srcOfficial: 'Επίσημη ελληνική έκδοση', srcRendering: 'Ελληνική απόδοση βάσει του πρωτοτύπου', srcOwn: 'Γενική κλίμακα – δική μας διατύπωση', qs: 'ερωτήσεις', clinQs: 'πεδία ιατρού', naTp: 'δεν εφαρμόζεται σε αυτό το χρονικό σημείο', begin: 'Έναρξη ερωτηματολογίου →', pts: 'β.', activity: 'Δραστηριότητα', needAct: 'Επιλέξτε πρώτα τη δραστηριότητα από τη λίστα.', needAns: 'Παρακαλώ επιλέξτε μία απάντηση για να συνεχίσετε.', needVas: 'Μετακινήστε τον δείκτη στο σημείο που σας περιγράφει (ή χρησιμοποιήστε τα κουμπιά ±) για να συνεχίσετε.', needNum: 'Συμπληρώστε μια τιμή για να συνεχίσετε.', vasHint: 'Σύρετε τον δείκτη ή χρησιμοποιήστε τα κουμπιά για ακριβή τιμή.',
+      srcOfficial: 'Επίσημη ελληνική έκδοση', srcRendering: 'Ελληνική απόδοση βάσει του πρωτοτύπου', srcTranslation: 'Ελληνική μετάφραση – μη σταθμισμένη', srcOwn: 'Γενική κλίμακα – δική μας διατύπωση', qs: 'ερωτήσεις', clinQs: 'πεδία ιατρού', naTp: 'δεν εφαρμόζεται σε αυτό το χρονικό σημείο', begin: 'Έναρξη ερωτηματολογίου →', pts: 'β.', activity: 'Δραστηριότητα', needAct: 'Επιλέξτε πρώτα τη δραστηριότητα από τη λίστα.', needAns: 'Παρακαλώ επιλέξτε μία απάντηση για να συνεχίσετε.', needVas: 'Μετακινήστε τον δείκτη στο σημείο που σας περιγράφει (ή χρησιμοποιήστε τα κουμπιά ±) για να συνεχίσετε.', needNum: 'Συμπληρώστε μια τιμή για να συνεχίσετε.', vasHint: 'Σύρετε τον δείκτη ή χρησιμοποιήστε τα κουμπιά για ακριβή τιμή.',
       q: 'Ερώτηση', of: 'από', inst: 'Ερωτηματολόγιο', back: '← Πίσω', next: 'Επόμενο →', skip: 'Παράλειψη', submit: 'Υποβολή & βαθμολόγηση', cancel: 'Ακύρωση',
       clin: 'συμπληρώνεται από τον ιατρό', optional: 'προαιρετικό', saved: 'Αποθηκεύτηκε στο dashboard ιατρού (localStorage).', nextInst: 'Επόμενο ερωτηματολόγιο →', finish: 'Τέλος', allDone: 'Ολοκληρώθηκαν όλα τα ερωτηματολόγια της σειράς.',
       score: 'Βαθμολογία', notScored: 'Δεν υπολογίστηκε βαθμολογία', subs: 'Υποκλίμακες', scoring: 'Κανόνας βαθμολόγησης', choosePid: 'Εισάγετε κωδικό ασθενή.',
@@ -7797,7 +7893,7 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
       resetQ: 'Delete all local demo data (submissions, invites, simulated accounts) and restore the 8 synthetic patients?', tabMeasure: 'Measurement', tabProms: 'Questionnaires', tabDash: 'Doctor dashboard', tabXray: 'X-rays',
       setupT: 'Patient questionnaires (PROMs)', pid: 'Patient ID (demo)', pidPh: 'e.g. DEMO-ACL-01 or a new ID', proc: 'Procedure', tp: 'Timepoint', surg: 'Surgery date (new patient)', start: 'Continue', newPt: 'new demo patient',
       recT: 'Recommended questionnaires', otherT: 'Also available', fillAll: 'Fill all in sequence', fill: 'Fill in', refill: 'Again', doneAt: 'Completed',
-      srcOfficial: 'Official Greek version', srcRendering: 'Greek rendering based on the original', srcOwn: 'Generic scale – own wording', qs: 'questions', clinQs: 'clinician fields', naTp: 'not used at this timepoint', begin: 'Start questionnaire →', pts: 'pts', activity: 'Activity', needAct: 'Please select the activity from the list first.', needAns: 'Please select an answer to continue.', needVas: 'Move the marker to the point that describes you (or use the ± buttons) to continue.', needNum: 'Please enter a value to continue.', vasHint: 'Drag the marker or use the buttons for an exact value.',
+      srcOfficial: 'Official Greek version', srcRendering: 'Greek rendering based on the original', srcTranslation: 'Greek translation – not validated', srcOwn: 'Generic scale – own wording', qs: 'questions', clinQs: 'clinician fields', naTp: 'not used at this timepoint', begin: 'Start questionnaire →', pts: 'pts', activity: 'Activity', needAct: 'Please select the activity from the list first.', needAns: 'Please select an answer to continue.', needVas: 'Move the marker to the point that describes you (or use the ± buttons) to continue.', needNum: 'Please enter a value to continue.', vasHint: 'Drag the marker or use the buttons for an exact value.',
       q: 'Question', of: 'of', inst: 'Questionnaire', back: '← Back', next: 'Next →', skip: 'Skip', submit: 'Submit & score', cancel: 'Cancel',
       clin: 'completed by the clinician', optional: 'optional', saved: 'Saved to the doctor dashboard (localStorage).', nextInst: 'Next questionnaire →', finish: 'Finish', allDone: 'All questionnaires in the sequence are complete.',
       score: 'Score', notScored: 'No score computed', subs: 'Subscales', scoring: 'Scoring rule', choosePid: 'Enter a patient ID.',
@@ -7858,7 +7954,7 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
       TEGNER: L2('Ιστορική κλίμακα επιπέδου δραστηριότητας', 'Legacy activity level scale'), VAS: L2('Ένταση πόνου', 'Pain intensity') },
     UL: { OSS: L2('Ειδικό για τον ώμο (LROI, αρθροπλαστική ώμου)', 'Shoulder-specific (LROI, shoulder arthroplasty)'), CONSTANT: L2('Ελάχιστο σύνολο δεδομένων της SECEC/ESSSE (1991)', 'SECEC/ESSSE minimal data set (1991)'),
       EQ5D5L: L2('Γενικό εργαλείο ποιότητας ζωής (LROI)', 'Generic health-related quality of life (LROI)'), VAS: L2('Ένταση πόνου NRS (LROI)', 'Pain intensity NRS (LROI)'), ANCHOR: L2('Ερωτήσεις μεταβολής (LROI) & ικανοποίησης (ICHOM) μετά την επέμβαση', 'Post-operative change (LROI) & satisfaction (ICHOM) questions'),
-      QDASH: L2('Περιοχικό εργαλείο άνω άκρου (σύντομο)', 'Regional upper-limb measure (short)'), DASH: L2('Περιοχικό εργαλείο άνω άκρου (πλήρες)', 'Regional upper-limb measure (full)'), OES: L2('Για επεμβάσεις αγκώνα', 'For elbow procedures') }
+      QDASH: L2('Περιοχικό εργαλείο άνω άκρου (σύντομο)', 'Regional upper-limb measure (short)'), WORC: L2('Ειδικό για ρήξη στροφικού πετάλου (αρθροσκοπική ή ανοικτή συρραφή) – περιλαμβάνει Short-WORC', 'Rotator cuff tear-specific (arthroscopic or open repair) – includes Short-WORC'), ASES: L2('Αυτοαναφερόμενο μέρος ASES (πόνος και λειτουργικότητα ώμου)', 'ASES patient self-report (shoulder pain and function)'), DASH: L2('Περιοχικό εργαλείο άνω άκρου (πλήρες)', 'Regional upper-limb measure (full)'), OES: L2('Για επεμβάσεις αγκώνα', 'For elbow procedures') }
   };
   var ANCH = {
     TKA: L2('ISAR: πόνος 4 εβδομάδων (σε όλα τα σημεία) και ικανοποίηση (μόνο μετεγχειρητικά· «μέχρι στιγμής» πριν από τον 1ο χρόνο). ISAR: «ικανοποιημένος» = ικανοποιημένος + πολύ ικανοποιημένος. Προαιρετικά: μεταβολή λειτουργικότητας/πόνου 1–7 (LROI) και ικανοποίηση ICHOM.', 'ISAR: 4-week pain (all timepoints) and satisfaction (post-op only; "so far" before 1 year). ISAR: "satisfied" = satisfied + very satisfied. Optional: change in function/pain 1–7 (LROI) and ICHOM satisfaction.'),
@@ -7991,6 +8087,7 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
     return { id: 's' + Math.random().toString(36).slice(2, 10), patientId: pt.id, procedure: pt.procedure, timepoint: tp, instrument: inst, date: date, answers: answers,
       total: r.total, subscales: r.subscales, valid: r.valid, primary: P.primaryValue(inst, r), notes: r.notes, source: source, demo: true };
   }
+  var CUFF_PROMS = ['WORC', 'ASES']; // offered to every rotator cuff patient (arthroscopic and open repair alike) next to Constant; the doctor can untick them per patient
   var DEMO_OPT = { 'DEMO-ACL-01': ['KOOS', 'LYSHOLM', 'TEGNER'], 'DEMO-ACL-02': ['KOOS', 'LYSHOLM'], 'DEMO-TKA-01': ['KOOS', 'FJS12'], 'DEMO-TKA-02': ['KSS2011'],
     'DEMO-THA-01': ['WOMAC', 'HOOS'], 'DEMO-THA-02': ['FJS12'], 'DEMO-UL-01': ['QDASH', 'DASH'], 'DEMO-UL-02': ['QDASH'] };
   // Deliberate gaps so the dashboard shows overdue items (protocol timepoint missed).
@@ -8202,7 +8299,7 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
   // ---------- source note (per instrument) ----------
   function srcNote(id) {
     var s = I[id].source || {}, k = I[id].greek;
-    var lab = k === 'official' ? t('srcOfficial') : k === 'own' ? t('srcOwn') : t('srcRendering');
+    var lab = k === 'official' ? t('srcOfficial') : k === 'own' ? t('srcOwn') : k === 'translation' ? t('srcTranslation') : t('srcRendering');
     return '<span class="srcnote ' + esc(k) + '">' + esc(lab) + '</span>'; // no citations in the UI / print
   }
   // ---------- joint wording (WOMAC, FJS-12 are used for knee and hip) ----------
@@ -8381,7 +8478,7 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
     WOMAC: L2('Πόνος, δυσκαμψία και καθημερινές κινήσεις', 'Pain, stiffness and daily movements'), KSS2011: L2('Το γόνατό σας και οι δραστηριότητές σας', 'Your knee and your activities'),
     EQ5D5L: L2('Η υγεία σας σήμερα', 'Your health today'), IKDC: L2('Ερωτηματολόγιο για το γόνατο', 'Knee questionnaire'), FJS12: L2('Η άρθρωσή σας στην καθημερινή ζωή', 'Your joint in everyday life'),
     TEGNER: L2('Πόσο δραστήριος/α είστε', 'How active you are'), LYSHOLM: L2('Συμπτώματα του γονάτου', 'Knee symptoms'), HHS: L2('Το ισχίο σας: πόνος και κίνηση', 'Your hip: pain and movement'),
-    CONSTANT: L2('Ο ώμος σας: πόνος και καθημερινές δραστηριότητες', 'Your shoulder: pain and daily activities'), ACLRSI: L2('Επιστροφή στον αθλητισμό', 'Returning to sport'),
+    CONSTANT: L2('Ο ώμος σας: πόνος και καθημερινές δραστηριότητες', 'Your shoulder: pain and daily activities'), WORC: L2('Ο ώμος σας: συμπτώματα, δραστηριότητες και συναισθήματα', 'Your shoulder: symptoms, activities and feelings'), ASES: L2('Ο ώμος σας: πόνος και καθημερινές κινήσεις', 'Your shoulder: pain and everyday movements'), ACLRSI: L2('Επιστροφή στον αθλητισμό', 'Returning to sport'),
     IHOT12: L2('Το ισχίο σας στην καθημερινή ζωή και στον αθλητισμό', 'Your hip in daily life and sport'), VAS: L2('Ο πόνος σας', 'Your pain'),
     DASH: L2('Χέρι, βραχίονας και ώμος στην καθημερινότητα', 'Hand, arm and shoulder in daily life'), QDASH: L2('Σύντομο ερωτηματολόγιο για χέρι, βραχίονα και ώμο', 'Short hand, arm and shoulder questionnaire'),
     ISAR: L2('Πόνος και ικανοποίηση', 'Pain and satisfaction'), PASS: L2('Πώς νιώθετε για το γόνατό σας', 'How you feel about your knee'), MARX: L2('Οι αθλητικές σας κινήσεις', 'Your sports movements'),
@@ -8392,7 +8489,7 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
   // Standard short name of each instrument, shown to the patient in parentheses after the friendly title (surgeon's request).
   // Registry/anchor items (ISAR, PASS, anchor question) have no standard instrument name, so they get none.
   var PT_ABBR = { OKS: 'OKS', OHS: 'OHS', OSS: 'OSS', OES: 'OES', KOOS: 'KOOS', HOOS: 'HOOS', KOOSJR: 'KOOS JR', HOOSJR: 'HOOS JR', WOMAC: 'WOMAC', KSS2011: 'KSS', EQ5D5L: 'EQ-5D-5L', IKDC: 'IKDC', FJS12: 'FJS-12',
-    TEGNER: 'Tegner', LYSHOLM: 'Lysholm', HHS: 'HHS', CONSTANT: 'Constant', ACLRSI: 'ACL-RSI', IHOT12: 'iHOT-12', VAS: 'NRS', DASH: 'DASH', QDASH: 'QuickDASH', MARX: 'Marx' };
+    TEGNER: 'Tegner', LYSHOLM: 'Lysholm', HHS: 'HHS', CONSTANT: 'Constant', WORC: 'WORC', ASES: 'ASES', ACLRSI: 'ACL-RSI', IHOT12: 'iHOT-12', VAS: 'NRS', DASH: 'DASH', QDASH: 'QuickDASH', MARX: 'Marx' };
   function ptTitleH(id) { var a = PT_ABBR[id]; return esc(ptTitle(id)) + (a ? ' <span class="ptabbr" data-abbr="' + id + '">(' + esc(a) + ')</span>' : ''); }
   function ptTitle(id) { return jt(tx(PT_TITLE[id] || L2('Ερωτηματολόγιο', 'Questionnaire'))); }
   var PSKEY = 'orthothessaly.demo.patient.v1', DKEY = 'orthothessaly.demo.drafts.v1';
@@ -8916,6 +9013,7 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
     if (!$('npForm')) return;
     if (window.__hx) window.__hx.npBind(np.f);
     $('npProc').onchange = function () { npRead(); np.f.optional = []; renderDash(); };
+    if ($('npUlType')) $('npUlType').onchange = function () { npRead(); if (this.value === 'cuff') CUFF_PROMS.forEach(function (i) { if ((np.f.optional || []).indexOf(i) < 0) np.f.optional = (np.f.optional || []).concat(i); }); renderDash(); };
     $('npSave').onclick = saveNewPatient; $('npCancel').onclick = function () { np = { open: false, err: {}, dup: '', done: null, f: {}, busy: false }; renderDash(); };
     if ($('npOpenDup')) $('npOpenDup').onclick = function () { var id = np.dup; np = { open: false, err: {}, dup: '', done: null, f: {}, busy: false }; dsel.pid = id; dsel.proc = ''; dq = ''; audit('view-patient', id); openPts(id); };
     var setErr = function (k, inputId, msg) { var old = $('npE-' + k); if (old) old.remove(); np.err[k] = msg || undefined; if (msg) { var sp = document.createElement('span'); sp.className = 'err npe'; sp.id = 'npE-' + k; sp.textContent = msg; $(inputId).parentNode.appendChild(sp); } };
@@ -9045,7 +9143,7 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
     $('dToPts').onclick = function () { openPts(); };
     if ($('cohMine')) $('cohMine').onchange = function () { coh.mine = !!this.value; renderDash(); };
     if ($('cohYear')) $('cohYear').onchange = function () { coh.year = this.value; renderDash(); };
-    if ($('ptUlType')) $('ptUlType').onchange = function () { var pp = patientById(dsel.pid); if (!pp || pp.procedure !== 'UL') return; if (this.value) pp.ulType = this.value; else delete pp.ulType; audit('ul-type', pp.id + ' ' + (this.value || '-')); persist(); renderDash(); };
+    if ($('ptUlType')) $('ptUlType').onchange = function () { var pp = patientById(dsel.pid); if (!pp || pp.procedure !== 'UL') return; if (this.value) pp.ulType = this.value; else delete pp.ulType; if (this.value === 'cuff') { pp.optional = (pp.optional || []).slice(); CUFF_PROMS.forEach(function (i) { if (pp.optional.indexOf(i) < 0) pp.optional.push(i); }); } audit('ul-type', pp.id + ' ' + (this.value || '-')); persist(); renderDash(); };
     bindNewPatient();
     if ($('dLib')) $('dLib').onclick = function () { showTab('lib'); window.scrollTo(0, 0); };
     if (window.__qlib) window.__qlib.bindDash(sp);
