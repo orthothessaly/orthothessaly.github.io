@@ -1032,6 +1032,25 @@ body.qr-open{overflow:hidden}
   .qrprint *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
   .qrbtnrow,#qrDashBtn{display:none!important}
 }
+/* ===== Owner-only: delete a patient's whole record ===== */
+.pdzone{margin:22px 0 6px;padding:12px 14px;border:2px solid #b3261e;border-radius:12px;background:#fff6f5}
+.pdzone h3{margin:0 0 4px;color:#8c1d18}.pdzone p{margin:0 0 10px}
+.pdbtn{background:#fff;border:2px solid #b3261e;color:#b3261e;font-weight:700}
+.pdbtn:hover,.pdbtn:focus-visible{background:#b3261e;color:#fff}
+body.pd-open{overflow:hidden}
+.pdmodal{position:fixed;inset:0;z-index:300;background:rgba(40,8,6,.6);display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:16px}
+.pdbox{background:#fff;border-radius:14px;max-width:560px;width:100%;padding:16px 18px;box-shadow:0 10px 40px rgba(0,0,0,.35);border-top:6px solid #b3261e}
+.pdbox h2{margin:0 0 8px;font-size:1.15rem;color:#8c1d18}
+.pdlead{margin:0 0 8px}.pdwarn{margin:0 0 10px;padding:8px 10px;background:#fdecea;border-radius:8px;color:#8c1d18;font-weight:700}
+.pdall{margin:0 0 4px;font-weight:700}.pdlist{margin:0 0 10px;padding-left:20px}.pdlist li{margin:2px 0}
+.pdlab{display:block;margin:12px 0 4px;font-weight:600}.pdkey{display:inline-block;margin-left:4px;padding:1px 8px;background:#f1f3f4;border-radius:6px;font-size:1.05em;letter-spacing:.04em;user-select:all}
+.pdin{width:100%;box-sizing:border-box;font-size:1.1rem;padding:10px 12px;border:2px solid #9aa5aa;border-radius:8px;font-variant-numeric:tabular-nums}
+.pdin:focus{outline:3px solid #f0b4af;border-color:#b3261e}
+.pdmsg{min-height:1.2em;margin:6px 0 0;color:#b3261e;font-weight:600}
+.pdbar{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-top:10px}
+.pdgo{background:#b3261e;color:#fff;border:2px solid #b3261e;font-weight:700}.pdgo:disabled{background:#e6c9c7;border-color:#e6c9c7;color:#fff;cursor:not-allowed}
+.pdtoast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:400;max-width:92vw;background:#1d3b2a;color:#fff;padding:12px 18px;border-radius:10px;box-shadow:0 6px 24px rgba(0,0,0,.3);font-weight:600}
+@media (max-width:520px){.pdbox{padding:14px}.pdbar button{flex:1}}
 /* ===== Doctors-only video call ===== */
 .vbadge{display:inline-block;margin-left:5px;border-radius:999px;padding:0 6px;font-size:.7rem;font-weight:800;background:#c0392b;color:#fff;line-height:1.5;vertical-align:middle}.vbadge.on{background:#126b3a}
 .vhead{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}.vhead h2{margin:0}
@@ -4895,6 +4914,28 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
   function uploadFilm(path, blob) { return req('POST', '/storage/v1/object/' + CFG.bucket + '/' + path, blob, { 'x-upsert': 'true', 'Content-Type': blob.type || 'application/octet-stream' }); }
   function downloadFilm(path) { return req('GET', '/storage/v1/object/authenticated/' + CFG.bucket + '/' + path); }
   function deleteFilms(paths) { return req('DELETE', '/storage/v1/object/' + CFG.bucket, { prefixes: paths }); }
+  /** Every object of the private film bucket under one prefix, as full paths (paged). */
+  function listFilms(prefix) {
+    var out = [], step = 100;
+    var page = function (off) { return req('POST', '/storage/v1/object/list/' + CFG.bucket, { prefix: prefix, limit: step, offset: off, sortBy: { column: 'name', order: 'asc' } }).then(function (rows) { rows = rows || []; rows.forEach(function (o) { if (o && o.name) out.push(prefix + o.name); }); return rows.length === step ? page(off + step) : out; }); };
+    return page(0);
+  }
+  /** Forget one patient (and every child row) in the sync baseline, so the next sync neither re-creates nor re-deletes it. */
+  function pruneBase(uuid) { if (!base) return; COLS.forEach(function (c) { var b = base[c] || {}; Object.keys(b).forEach(function (k) { if ((c === 'patients' ? b[k].id : b[k].patient_id) === uuid) delete b[k]; }); }); }
+  /** Owner only («Διαγραφή φακέλου ασθενή»): waits for running saves, removes the patient's films from the private bucket, then calls the server function delete_patient_record
+      (one transaction: every dependent row, the patient, an audit_log entry). onDeleted(result) runs synchronously right after the database delete, while saves are still held back,
+      so the app can drop its own copy before any later save is computed. Nothing is deleted from the database if the film removal fails. */
+  function deletePatientRecord(uuid, onDeleted) {
+    if (!uuid) return Promise.reject(CloudError('ORTHO_UNKNOWN_PATIENT', 'no patient'));
+    var prev = syncing ? syncing.catch(function () {}) : Promise.resolve();
+    var op = prev.then(function () { return listFilms(uuid + '/'); })
+      .then(function (paths) { var chunks = []; for (var i = 0; i < paths.length; i += 50) chunks.push(paths.slice(i, i + 50)); return chunks.reduce(function (p, c) { return p.then(function () { return deleteFilms(c); }); }, Promise.resolve()); })
+      .then(function () { return rpc('delete_patient_record', { p_patient_id: uuid }).then(null, function (e) { if (e && e.code === 'ORTHO_UNKNOWN_PATIENT') return { patient_id: uuid, deleted: {}, already: true }; throw e; }); })
+      .then(function (r) { pruneBase(uuid); if (onDeleted) { try { onDeleted(r); } catch (e) { console.warn('local purge failed', e && e.message); } } return r; });
+    var done = function () { syncing = null; if (again) { var s = again; again = false; return sync(s).catch(function () {}); } emit('saved'); };
+    syncing = op.then(done, done);
+    return op;
+  }
 
   // ---------- patient side (anon RPCs keyed by the patient code) ----------
   function portal(code) { return rpc('patient_portal', { p_code: String(code).trim() }); }
@@ -5004,11 +5045,11 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
   root.OrthoCloud = { CFG: CFG, signIn: signIn, signUp: signUp, signOut: signOut, restore: restore, get user() { return me; }, get session() { return session; },
     loadAll: loadAll, sync: sync, idle: idle, reset: reset, onState: function (f) { listeners.push(f); }, get state() { return state; },
     listInvites: listInvites, createInvite: createInvite, revokeInvite: revokeInvite, listDoctors: listDoctors, setDoctorDisabled: setDoctorDisabled, checkActive: checkActive, onBlocked: function (f) { blockListeners.push(f); }, get blockSupported() { return blockSupported; }, listAudit: listAudit, audit: audit,
-    filmPath: filmPath, uploadFilm: uploadFilm, downloadFilm: downloadFilm, deleteFilms: deleteFilms,
+    filmPath: filmPath, uploadFilm: uploadFilm, downloadFilm: downloadFilm, deleteFilms: deleteFilms, listFilms: listFilms, deletePatientRecord: deletePatientRecord,
     chatList: chatList, chatPost: chatPost, chatEdit: chatEdit, chatDelete: chatDelete, chatUpload: chatUpload, chatFile: chatFile, chatRemoveFiles: chatRemoveFiles, doctorsList: doctorsList, setMyName: setMyName, realtime: realtime, channel: channel, uuid: uuid,
     portal: portal, acceptConsent: acceptConsent, submit: submit, submitRom: submitRom, inviteStatus: inviteStatus,
     // pure helpers (unit-tested in Node)
-    _M: M, _storeRows: storeRows, _snap: snap, _rowsToStore: rowsToStore, _diff: diff, _errCode: errCode, _uuid: uuid, req: req, rpc: rpc };
+    _M: M, _storeRows: storeRows, _snap: snap, _rowsToStore: rowsToStore, _diff: diff, _pruneBase: pruneBase, _setBase: function (b) { base = b; }, _base: function () { return base; }, _errCode: errCode, _uuid: uuid, req: req, rpc: rpc };
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
 <!-- ===== Patient identifiers: ΑΜΚΑ validation (doctor-side identity + patient sign-in) + internal codes (pure; tested in Node) ===== -->
@@ -8166,6 +8207,34 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
   function saveAuth() { save(AKEY, auth); }
   function audit(action, detail, email) { if (CLOUD) { if (cloudUser) CL.audit(action, detail); return; } var u = email || (auth.session && auth.session.email) || null; auth.log.push({ at: new Date().toISOString(), email: u, action: action, detail: detail || '' }); if (auth.log.length > 500) auth.log.shift(); saveAuth(); }
 
+  // ---------- owner: permanent deletion of one patient's whole record (ptdelete.js holds the UI) ----------
+  function isOwnerUser() { var u = currentUser(); return !!(u && u.role === 'owner'); }
+  /** Drop every local copy of one patient: in-memory store, demo localStorage, drafts, selected-patient state, portal key; films in IndexedDB are purged by the X-ray module. */
+  function purgeLocalPatient(p) {
+    var pid = p.id, drop = function (a) { for (var i = a.length - 1; i >= 0; i--) if (a[i].patientId === pid) a.splice(i, 1); };
+    var k = store.patients.indexOf(p); if (k >= 0) store.patients.splice(k, 1);
+    ['submissions', 'rom', 'xrays', 'opnotes'].forEach(function (c) { if (store[c]) drop(store[c]); });
+    Object.keys(drafts).forEach(function (x) { if (x.indexOf(pid + '|') === 0) delete drafts[x]; }); save(DKEY, drafts);
+    if (ctx.pid === pid) { closeRun(); prun = null; ctx.pid = ''; ctx.tp = ''; } if (pst.pid === pid) { pst.pid = ''; pst.tp = ''; } savePst();
+    if (dsel.pid === pid) { dsel.pid = ''; dsel.tp = ''; }
+    try { var pk = sessionStorage.getItem('orthothessaly.portal.key'); if (pk && (String(pk).toUpperCase() === String(pid).toUpperCase() || (p.amka && String(pk).replace(/\D/g, '') === p.amka))) sessionStorage.removeItem('orthothessaly.portal.key'); } catch (e) {}
+    if (!CLOUD) save(KEY, store);
+  }
+  /** Owner only. Resolves {deleted…} when the record is gone everywhere (database + private films + this device); rejects with {code} and deletes nothing locally otherwise. */
+  function deletePatientRecord(pid) {
+    var p = patientById(pid);
+    if (!isOwnerUser()) return Promise.reject({ code: 'ORTHO_NOT_OWNER' });
+    if (!p) return Promise.reject({ code: 'ORTHO_UNKNOWN_PATIENT' });
+    var filmIds = (store.xrays || []).filter(function (x) { return x.patientId === pid && x.filmId; }).map(function (x) { return x.filmId; });
+    var xr = function () { return window.__xray && window.__xray.purgePatient ? window.__xray.purgePatient(pid, filmIds) : Promise.resolve(true); };
+    var finish = function (r) { return xr().then(function () { if (curTab === 'pts' || curTab === 'dash') { nav(function () { dsel.pid = ''; renderDash(); }); window.scrollTo(0, 0); } else refresh(); return r || {}; }); };
+    if (CLOUD && p._uuid) {
+      if (!cloudUser || !CL) return Promise.reject({ code: 'NO_SESSION' });
+      return CL.deletePatientRecord(p._uuid, function () { purgeLocalPatient(p); }).then(finish);
+    }
+    purgeLocalPatient(p); return finish({ deleted: { patients: 1 }, local: true });
+  }
+
   // ---------- tabs ----------
   var curTab = 'proms';
   // Patient lockdown: without a signed-in doctor only the questionnaire flow exists (patient sign-in → PROMs → thank-you).
@@ -9226,7 +9295,7 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
       dl(t('surgery'), esc(p.surgeryDate || '—')) + dl(t('colPod'), esc(r.po.txt)) + dl(t('enteredBy'), esc(p.enteredBy ? p.enteredBy.name + (p.enteredBy.email ? ' <' + p.enteredBy.email + '>' : '') : '–')) + dl(t('created'), esc(p.created || '')) + dl(t('subsN'), String(r.ns)) + '</dl>';
     info += '<h3>' + esc(t('infoSum')) + '</h3><dl class="psdl">' + dl(t('psLatest'), lastHtml(r)) + dl('MCID / PASS', mcBadges(r) || '–') + dl(t('psPending'), pendHtml(r)) + '</dl>';
     info += '<div class="psgo">' + PSUBS.filter(function (s) { return s !== 'info'; }).map(function (s) { return '<button class="small ghost" data-psgo="' + s + '">' + esc(t('psSub_' + s)) + ' →</button>'; }).join('') + '</div>';
-    info += '<h3>' + esc(t('infoAct')) + '</h3>' + (window.__qr ? window.__qr.ptBtn(p) : '') + (window.__pexp ? window.__pexp.ptBtn(p) : '');
+    info += '<h3>' + esc(t('infoAct')) + '</h3>' + (window.__qr ? window.__qr.ptBtn(p) : '') + (window.__pexp ? window.__pexp.ptBtn(p) : '') + (window.__pdel ? window.__pdel.html(p) : '');
     h += sec('info', info);
     h += sec('fu', window.__fu ? window.__fu.timelineHtml(p, td) : '');
     h += sec('proms', promsSecHtml(p, td));
@@ -9613,7 +9682,7 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
   if (urlPt) [0, 300, 900].forEach(function (ms, k) { setTimeout(function () { // late re-renders (language, cloud start-up) are re-checked; never steals focus once the patient typed
     if (curTab !== 'proms' && !k) showTab('proms'); var i = $('pPid'); if (!i || i.value || document.activeElement === i) return; if (!k) window.scrollTo(0, 0); try { i.focus({ preventScroll: true }); } catch (e) { i.focus(); }
   }, ms); });
-  window.__orthoProms = { goDash: function () { if (!isDoc()) docGate = true; showTab('dash'); renderDash(); }, openPatient: function (pid, anchor) { openPts(pid, anchor); }, openPatients: function () { openPts(); }, ptsSub: function (s) { setPsub(s); }, get ptsSubs() { return PSUBS.slice(); }, ptsBack: function () { var b = $('psBack'); if (b) b.click(); }, get store() { return store; }, get auth() { return auth; }, showTab: showTab, seed: seed, exportCsv: exportCsv, openMeasure: openMeasure, get measCtx() { return measCtx; }, persist: function () { persist(); }, persistP: function () { return persistP(); }, audit: audit, cloud: { guardNow: function () { return guardCheck(true); }, get blockedNotice() { return blockedNotice; }, get mode() { return MODE; }, get user() { return cloudUser; }, get busy() { return cloudBusy; }, idle: function () { return CL ? CL.idle() : Promise.resolve(); }, importLocal: function (o) { return cloudImport(o); }, setMode: setMode }, currentUser: function () { return currentUser(); },
+  window.__orthoProms = { goDash: function () { if (!isDoc()) docGate = true; showTab('dash'); renderDash(); }, openPatient: function (pid, anchor) { openPts(pid, anchor); }, openPatients: function () { openPts(); }, ptsSub: function (s) { setPsub(s); }, get ptsSubs() { return PSUBS.slice(); }, ptsBack: function () { var b = $('psBack'); if (b) b.click(); }, get store() { return store; }, get auth() { return auth; }, showTab: showTab, seed: seed, exportCsv: exportCsv, openMeasure: openMeasure, get measCtx() { return measCtx; }, persist: function () { persist(); }, persistP: function () { return persistP(); }, audit: audit, cloud: { guardNow: function () { return guardCheck(true); }, get blockedNotice() { return blockedNotice; }, get mode() { return MODE; }, get user() { return cloudUser; }, get busy() { return cloudBusy; }, idle: function () { return CL ? CL.idle() : Promise.resolve(); }, importLocal: function (o) { return cloudImport(o); }, setMode: setMode }, currentUser: function () { return currentUser(); }, isOwner: isOwnerUser, deletePatientRecord: deletePatientRecord,
     lib: { I: I, P: P, PR: PR, PROC: PROC, ROLE: ROLE, TPS: TPS, TP_ORDER: TP_ORDER, tx: tx, jt: jt, setJoint: function (j) { JOVR = j || ''; }, variant: variant, srcNote: srcNote, thrText: thrText, tpName: tpName,
       fmtScore: fmtScore, subsHtml: subsHtml, bandHtml: bandHtml, actLabel: actLabel, ptTitle: ptTitle, ptInstr: function (id) { return PT_INSTR[id] || I[id].instructions; }, abbr: PT_ABBR, noSec: PT_NOSEC, srcLab: srcLab, esc: esc, lang: lang,
       get curTab() { return curTab; }, patientById: function (id) { return patientById(id); }, chartSvg: chartSvg, subName: subName }, refreshUser: function () { chatSync(); if (curTab === 'dash' || curTab === 'pts' || curTab === 'set') renderDash(); },
@@ -14068,6 +14137,93 @@ window.OrthoQRGen = qrcode; })();
   if ((X.curTab === 'dash' || X.curTab === 'pts') && A.refreshUser) A.refreshUser();
 })();
 </script>
+<!-- ===== Owner-only: «Διαγραφή φακέλου ασθενή» (permanent, typed-ΑΜΚΑ confirmation; server function delete_patient_record) ===== -->
+<script id="ortho-ptdelete">
+(function () {
+  'use strict';
+  // ===== Owner-only: «🗑 Διαγραφή φακέλου ασθενή» – permanent deletion of one patient's whole record =====
+  // Visible only to the owner/admin (same check as doctor block/restore: role === 'owner'). The server function delete_patient_record re-checks it.
+  // Confirmation: the owner must type the patient's ΑΜΚΑ (code if the patient has none) before the red button is enabled. No undo.
+  var A = window.__orthoProms; if (!A || !A.lib) return;
+  var X = A.lib, esc = X.esc;
+  var $ = function (id) { return document.getElementById(id); };
+  var en = function () { return X.lang() === 'en'; };
+  var S = {
+    el: { zoneT: 'Επικίνδυνη ενέργεια', zoneLead: 'Οριστική διαγραφή ολόκληρου του φακέλου του ασθενή. Δεν αναιρείται.', btn: '🗑 Διαγραφή φακέλου ασθενή',
+      dlgT: '🗑 Διαγραφή φακέλου ασθενή', lead: 'Θα διαγραφεί οριστικά και εξ ολοκλήρου ο φάκελος του ασθενή', warn: 'Η ενέργεια δεν αναιρείται. Δεν υπάρχει δυνατότητα ανάκτησης.',
+      all: 'Διαγράφονται ΟΛΑ τα δεδομένα του ασθενή:', i_ident: 'στοιχεία ασθενή (ονοματεπώνυμο, ΑΜΚΑ, τηλέφωνο, ατομικό ιστορικό, μητρώο επιπλοκών και προθέσεων)',
+      i_proms: 'PROMs (ερωτηματολόγια)', i_rom: 'μετρήσεις ROM', i_xr: 'ακτινογραφίες και μετρήσεις (και οι εικόνες, από την ιδιωτική βάση και από αυτή τη συσκευή)', i_op: 'πρακτικά χειρουργείου', i_cons: 'συγκατάθεση ερωτηματολογίων',
+      note: 'Η συζήτηση ομάδας δεν συνδέεται με ασθενείς και δεν επηρεάζεται. Αντίγραφα ακτινογραφιών σε άλλες συσκευές ιατρών, αν υπάρχουν, δεν διαγράφονται από εδώ. Το ΑΜΚΑ μπορεί να καταχωριστεί ξανά αργότερα, ως νέος ασθενής με κενό φάκελο.',
+      typeAmka: 'Για επιβεβαίωση πληκτρολογήστε το ΑΜΚΑ του ασθενή:', typeCode: 'Για επιβεβαίωση πληκτρολογήστε τον κωδικό του ασθενή:', cancel: 'Ακύρωση', go: '🗑 Διαγραφή οριστικά', busy: 'Διαγραφή…',
+      done: 'Ο φάκελος του ασθενή διαγράφηκε οριστικά.', e_owner: 'Μόνο ο ιδιοκτήτης μπορεί να διαγράψει φάκελο ασθενή.', e_net: 'Δεν υπάρχει σύνδεση. Η διαγραφή δεν ολοκληρώθηκε και ο φάκελος παραμένει. Δοκιμάστε ξανά.',
+      e_gen: 'Η διαγραφή δεν ολοκληρώθηκε και ο φάκελος παραμένει. Δοκιμάστε ξανά.', n: 'αριθμός', noName: 'ασθενής' },
+    en: { zoneT: 'Danger zone', zoneLead: 'Permanently delete the patient\u2019s whole record. This cannot be undone.', btn: '🗑 Delete patient record',
+      dlgT: '🗑 Delete patient record', lead: 'The whole record of this patient will be permanently deleted:', warn: 'This cannot be undone. There is no way to recover it.',
+      all: 'ALL of the patient\u2019s data is deleted:', i_ident: 'patient details (name, AMKA, phone, medical history, complications and implant registry)',
+      i_proms: 'PROMs (questionnaires)', i_rom: 'ROM sessions', i_xr: 'X-rays and measurements (and the images, from the private database and from this device)', i_op: 'operative notes', i_cons: 'questionnaire consent',
+      note: 'The team chat is not linked to patients and is not affected. Copies of X-rays on other doctors\u2019 devices, if any, are not deleted from here. The AMKA can be registered again later, as a new patient with an empty record.',
+      typeAmka: 'To confirm, type the patient\u2019s AMKA:', typeCode: 'To confirm, type the patient\u2019s code:', cancel: 'Cancel', go: '🗑 Delete permanently', busy: 'Deleting…',
+      done: 'The patient record was permanently deleted.', e_owner: 'Only the owner can delete a patient record.', e_net: 'No connection. The deletion did not complete and the record is still there. Try again.',
+      e_gen: 'The deletion did not complete and the record is still there. Try again.', n: 'number', noName: 'patient' }
+  };
+  var t = function (k) { var v = S[en() ? 'en' : 'el'][k]; return v == null ? k : v; };
+  var st = { pid: '', busy: false, opener: null };
+  /** What the owner has to type: the ΑΜΚΑ (digits only compared), or the patient code for a patient without ΑΜΚΑ. */
+  function keyOf(p) { return p.amka ? { text: String(p.amka), amka: true } : { text: String(p.id), amka: false }; }
+  function matches(p, v) { var k = keyOf(p); return k.amka ? String(v || '').replace(/\D/g, '') === k.text : String(v || '').trim().toUpperCase() === k.text.toUpperCase(); }
+  function nameOf(p) { var n = ((p.lastName || '') + ' ' + (p.firstName || '')).trim(); return n ? n + ' (' + p.id + ')' : String(p.id); }
+  function counts(p) {
+    var s = A.store, f = function (c) { return (s[c] || []).filter(function (x) { return x.patientId === p.id; }).length; };
+    return { proms: f('submissions'), rom: f('rom'), xr: f('xrays'), op: f('opnotes') };
+  }
+  /** Danger zone inside the patient record («Στοιχεία» sub-tab). Empty unless the signed-in doctor is the owner. */
+  function html(p) {
+    if (!p || !A.isOwner || !A.isOwner()) return '';
+    return '<div class="pdzone" id="pdZone"><h3>⚠ ' + esc(t('zoneT')) + '</h3><p class="muted">' + esc(t('zoneLead')) + '</p><button type="button" class="pdbtn" id="pdBtn" data-pid="' + esc(p.id) + '">' + esc(t('btn')) + '</button></div>';
+  }
+  function close() { var m = $('pdModal'); if (m) m.remove(); document.body.classList.remove('pd-open'); var o = st.opener; st = { pid: '', busy: false, opener: null }; if (o && document.body.contains(o)) { try { o.focus({ preventScroll: true }); } catch (e) { o.focus(); } } }
+  function toast(msg) {
+    var old = $('pdToast'); if (old) old.remove();
+    var d = document.createElement('div'); d.id = 'pdToast'; d.className = 'pdtoast'; d.setAttribute('role', 'status'); d.setAttribute('aria-live', 'polite'); d.textContent = msg; document.body.appendChild(d);
+    setTimeout(function () { if (d.parentNode) d.remove(); }, 6000);
+  }
+  function open(pid, opener) {
+    var p = X.patientById(pid); if (!p || !A.isOwner || !A.isOwner()) return;
+    close(); st = { pid: pid, busy: false, opener: opener || null };
+    var c = counts(p), k = keyOf(p);
+    var li = function (txt, n) { return '<li>' + esc(txt) + (n == null ? '' : ': <b>' + n + '</b>') + '</li>'; };
+    var m = document.createElement('div'); m.id = 'pdModal'; m.className = 'pdmodal'; m.setAttribute('role', 'alertdialog'); m.setAttribute('aria-modal', 'true'); m.setAttribute('aria-labelledby', 'pdT'); m.setAttribute('aria-describedby', 'pdWarn');
+    m.innerHTML = '<div class="pdbox"><h2 id="pdT">' + esc(t('dlgT')) + '</h2>' +
+      '<p class="pdlead">' + esc(t('lead')) + ' <b id="pdWho">' + esc(nameOf(p)) + '</b>.</p>' +
+      '<p class="pdwarn" id="pdWarn">⚠ ' + esc(t('warn')) + '</p>' +
+      '<p class="pdall">' + esc(t('all')) + '</p><ul class="pdlist" id="pdList">' + li(t('i_ident')) + li(t('i_proms'), c.proms) + li(t('i_rom'), c.rom) + li(t('i_xr'), c.xr) + li(t('i_op'), c.op) + li(t('i_cons')) + '</ul>' +
+      '<p class="muted small" id="pdNote">' + esc(t('note')) + '</p>' +
+      '<label class="pdlab" for="pdAmka">' + esc(t(k.amka ? 'typeAmka' : 'typeCode')) + ' <code class="pdkey" id="pdKey">' + esc(k.text) + '</code></label>' +
+      '<input id="pdAmka" class="pdin" type="text" inputmode="' + (k.amka ? 'numeric' : 'text') + '" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="pdMsg">' +
+      '<p class="pdmsg" id="pdMsg" role="alert"></p>' +
+      '<div class="pdbar"><button type="button" class="ghost" id="pdCancel">' + esc(t('cancel')) + '</button><button type="button" class="pdgo" id="pdConfirm" disabled>' + esc(t('go')) + '</button></div></div>';
+    document.body.appendChild(m); document.body.classList.add('pd-open');
+    var inp = $('pdAmka'), go = $('pdConfirm'), msg = $('pdMsg');
+    var gate = function () { go.disabled = st.busy || !matches(X.patientById(st.pid) || p, inp.value); };
+    inp.oninput = function () { msg.textContent = ''; gate(); };
+    inp.onkeydown = function (e) { if (e.key === 'Enter' && !go.disabled) go.click(); };
+    $('pdCancel').onclick = function () { if (!st.busy) close(); };
+    m.onclick = function (e) { if (e.target === m && !st.busy) close(); };
+    go.onclick = function () {
+      var pp = X.patientById(st.pid); if (!pp || st.busy || !matches(pp, inp.value)) { gate(); return; }
+      st.busy = true; go.disabled = true; inp.disabled = true; $('pdCancel').disabled = true; go.textContent = t('busy'); msg.textContent = '';
+      A.deletePatientRecord(st.pid).then(function () { var o = null; st.opener = o; close(); toast(t('done')); }, function (e) {
+        st.busy = false; inp.disabled = false; $('pdCancel').disabled = false; go.textContent = t('go');
+        var c = e && e.code; msg.textContent = c === 'ORTHO_NOT_OWNER' ? t('e_owner') : c === 'NETWORK' || c === 'TIMEOUT' ? t('e_net') : t('e_gen'); gate(); inp.focus();
+      });
+    };
+    try { inp.focus({ preventScroll: true }); } catch (e) { inp.focus(); }
+  }
+  document.addEventListener('click', function (e) { var b = e.target && e.target.closest && e.target.closest('#pdBtn'); if (b) open(b.dataset.pid, b); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && $('pdModal') && !st.busy) close(); });
+  window.__pdel = { html: html, open: open, close: close, matches: matches, keyOf: keyOf };
+})();
+</script>
 <!-- ===== Doctors-only team chat (Συζήτηση): text + photos, Supabase Realtime; no patient data ===== -->
 <script id="ortho-chat">
 (function (root) {
@@ -16072,6 +16228,11 @@ window.OrthoQRGen = qrcode; })();
 
   window.__xray = { feedFile: feedFile, pasteClick: pasteClick, filmBox: function () { return st.img ? filmBox(st.img) : null; }, tabs: function () { var w = WS[st.pid || '']; if (!w) return []; return w.tabs.map(function (s) { var o = slotState(s); return { uid: s.uid, phase: o.phase, date: o.date, label: tabLabel(s, w), active: s.uid === w.activeUid, saved: s.saved, dirty: !!o.dirty, img: !!o.img, note: o.imgNote, n: { R: Object.keys(o.lm.R).length, L: Object.keys(o.lm.L).length } }; }); },
     activateTab: activateTab, newPostTab: newPostTab, getFilm: function (k) { return idbGet(k); }, selectPatient: selectPatient, idbIdle: function () { return Promise.all(idbPending); },
+    purgePatient: function (pid, filmIds) { // owner deleted the patient: drop the in-memory workspace and every full-resolution film of this patient from this device (IndexedDB)
+      var ids = {}; (filmIds || []).forEach(function (k) { ids[k] = 1; }); delete WS[pid]; Object.keys(ids).forEach(function (k) { delete stored[k]; });
+      if (st.pid === pid) { var s0 = newSlot('', 'pre', today()); loadSlot(s0); st.pid = ''; }
+      return Promise.all(idbPending).catch(function () {}).then(function () { return idb(); }).then(function (db) { return new Promise(function (res) { var tx = db.transaction('films', 'readwrite'), os = tx.objectStore('films'), c = os.openCursor(); c.onsuccess = function () { var cur = c.result; if (!cur) return; if (ids[cur.key] || (cur.value && cur.value.pid === pid)) cur.delete(); cur.continue(); }; tx.oncomplete = function () { res(true); }; tx.onerror = tx.onabort = function () { res(false); }; }); }, function () { return false; });
+    },
     clearFilms: function () { WS = {}; stored = {}; var s0 = newSlot('', 'pre', today()); loadSlot(s0); st.pid = ''; idbReq('readwrite', function (os) { return os.clear(); }).catch(function () {}); }, tkaOn: tkaOn, setTka: function (v) { st.tka = v; var b = $('xTka'); if (b) b.checked = tkaOn(); }, setMl: function (on, force) { st.mlOff = !on; st.mlForce = !!force; }, render: render, dashHtml: dashHtml, loadDemo: loadDemo, runAuto: runAuto, workerOff: function () { XW.off(); }, workerOn: function () { return XW.ok(); }, ptsDetect: function (img, mm) { return XW.ok() ? XW.pts(img, mm) : null; }, wristDetect: function (img, mm, hint) { return XW.ok() ? XW.wrist(img, mm, hint) : null; }, patDetect: function (img, o) { return XW.ok() ? XW.patella(img, o) : null; }, loadHtoFile: loadHtoFile, htoUseAlign: htoUseAlign, htoOwnActive: htoOwnActive, htoOwn: function () { var w = WS[st.pid || '']; return w && w.hto ? { uid: w.hto.uid, active: w.activeUid === w.hto.uid, linked: !!w.htoLinked, img: !!(w.activeUid === w.hto.uid ? st.img : w.hto.img), alignImg: (function () { var a = alignUidOf(w), sl = a && findSlot(w, a); return !!(sl && (w.activeUid === sl.uid ? st.img : sl.img)); })() } : null; }, cancelAuto: function () { if (st.autoRun && st.autoRun.cancel) st.autoRun.cancel(); }, confirm: confirmSide, landmarkSource: landmarkSource, lowList: lowList, state: st, toScreen: function (p) { var r = $('xOv').getBoundingClientRect(), s = toScr(p); return { x: r.left + s.x, y: r.top + s.y }; },
     fit: fit, centreOn: centreOn, moveLandmark: function (sd, k, p, final) { if (!st.lm[sd][k]) return; st.lm[sd][k] = p; if (AUTO[k]) st.auto[sd][k] = false; moved(sd, k); autoCentres(sd); if (final) { renderSide(); draw(); updAuto(); } }, removeLandmark: function (sd, k) { delete st.lm[sd][k]; delete st.origin[sd][k]; if (AUTO[k]) st.auto[sd][k] = false; changed(sd); st.cur[sd] = nextStep(sd); renderSide(); draw(); }, setLandmark: function (sd, k, p) { st.lm[sd][k] = p; st.origin[sd][k] = 'manual'; changed(sd); autoCentres(sd); st.cur[sd] = nextStep(sd); renderSide(); draw(); }, compute: function (sd) { return X.compute(st.lm[sd], X.medialFor(sd, st.mirror)); }, exportPng: exportPng, exportCsv: exportCsv, loadFile: loadFile, decodeFile: decodeFile, putFilm: function (k, v) { return idbPut(k, v); }, saveSide: saveSide, setSub: setSub, openStudy: openStudy, msg: function (m) { msg(m); }, draw: function () { draw(); } };
 })();
