@@ -6554,7 +6554,7 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
     F('antibioticNote', 'text', L('Αντιβίωση – σημειώσεις (επαναληπτική δόση, μετεγχειρητικά)', 'Antibiotic notes (redosing, post-op doses)'), { d: byProc({ TKA: '2 επιπλέον δόσεις μετεγχειρητικά (24 ώρες)', THA: '2 επιπλέον δόσεις μετεγχειρητικά (24 ώρες)', _: '' }) }),
     F('txa', 'sel', L('Τρανεξαμικό οξύ', 'Tranexamic acid'), { o: [O('none', 'Όχι', 'None'), O('iv1g', '1 g IV στην εισαγωγή', '1 g IV at induction'), O('iv1g2', '1 g IV στην εισαγωγή + 1 g στη σύγκλειση', '1 g IV at induction + 1 g at closure'),
       O('topical', 'Τοπικά', 'Topical'), O('ivtop', 'IV + τοπικά', 'IV + topical')], d: byProc({ TKA: 'iv1g2', THA: 'iv1g2', _: 'none' }) }),
-    F('vte', 'sel', L('Θρομβοπροφύλαξη', 'Thromboprophylaxis'), { o: [O('lmwh', 'ΗΜΒΗ (ενοξαπαρίνη 40 mg SC ημερησίως)', 'LMWH (enoxaparin 40 mg SC daily)'), O('rivaroxaban', 'Ριβαροξαμπάνη 10 mg PO ημερησίως', 'Rivaroxaban 10 mg PO daily'),
+    F('vte', 'sel', L('Θρομβοπροφύλαξη', 'Thromboprophylaxis'), { o: [O('lmwh', 'ΗΜΒΗ (ενοξαπαρίνη 40 mg SC ημερησίως)', 'LMWH (enoxaparin 40 mg SC daily)'), O('rivaroxaban', 'Ριβαροξαμπάνη 10 mg PO ημερησίως', 'Rivaroxaban 10 mg PO daily'), O('ivor', 'Ivor 3.500 IU SC μία φορά την ημέρα', 'Ivor 3,500 IU SC once daily'), O('arixtra', 'Arixtra 2,5 mg SC μία φορά την ημέρα', 'Arixtra 2.5 mg SC once daily'),
       O('apixaban', 'Απιξαμπάνη 2,5 mg PO × 2', 'Apixaban 2.5 mg PO twice daily'), O('aspirin', 'Ασπιρίνη', 'Aspirin'), O('mech', 'Μόνο μηχανική (κάλτσες / συμπίεση)', 'Mechanical only (stockings / compression)'),
       O('risk', 'Κατά εκτίμηση κινδύνου', 'According to individual risk assessment'), O('none', 'Καμία', 'None')], d: byProc({ TKA: 'lmwh', THA: 'lmwh', ACL: 'risk', KSCOPE: 'risk', SSCOPE: 'risk', _: '' }) }),
     F('vteDuration', 'sel', L('Διάρκεια θρομβοπροφύλαξης', 'Thromboprophylaxis duration'), { o: [O('14d', '14 ημέρες', '14 days'), O('28-35d', '28–35 ημέρες', '28–35 days'), O('discharge', 'Έως την έξοδο', 'Until discharge'), O('other', 'Άλλο', 'Other')],
@@ -6567,7 +6567,7 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
       F('technique', 'sel', L('Τεχνική', 'Technique'), { o: [O('conv', 'Συμβατικά εργαλεία', 'Conventional instruments'), O('nav', 'Πλοήγηση (navigation)', 'Computer navigation'), O('robot_img', 'Ρομποτική (βάσει απεικόνισης)', 'Robotic (image-based)'),
         O('robot_noimg', 'Ρομποτική (χωρίς απεικόνιση)', 'Robotic (imageless)'), O('psi', 'Εξατομικευμένοι οδηγοί (PSI)', 'Patient-specific instrumentation (PSI)')], d: 'conv' }),
       F('system', 'text', L('Σύστημα πλοήγησης / ρομπότ', 'Navigation / robotic system'), { show: when('technique', ['nav', 'robot_img', 'robot_noimg', 'psi']) }),
-      F('design', 'sel', L('Σχεδιασμός πρόθεσης', 'Implant design'), { o: [O('CR', 'Διατήρηση οπίσθιου χιαστού (CR)', 'Cruciate-retaining (CR)'), O('PS', 'Οπίσθια σταθεροποίηση (PS)', 'Posterior-stabilised (PS)'), O('MS', 'Έσω σταθεροποίηση (MS)', 'Medial-stabilised (MS)'),
+      F('design', 'sel', L('Σχεδιασμός πρόθεσης', 'Implant design'), { o: [O('CR', 'Διατήρηση οπίσθιου χιαστού (CR)', 'Cruciate-retaining (CR)'), O('PS', 'Οπίσθια σταθεροποίηση (PS)', 'Posterior-stabilised (PS)'), O('MP', 'Medial Pivot', 'Medial Pivot'),
         O('UC', 'Ultra-congruent (UC)', 'Ultra-congruent (UC)'), O('CCK', 'Περιορισμένη (CCK)', 'Constrained condylar (CCK)'), O('hinge', 'Αρθρωτή (hinge)', 'Hinged')], d: 'PS' }),
       F('pcl', 'sel', L('Οπίσθιος χιαστός', 'PCL'), { o: [O('sacrificed', 'Θυσιάστηκε', 'Sacrificed'), O('retained', 'Διατηρήθηκε', 'Retained'), O('recessed', 'Διατηρήθηκε με ύφεση (recession)', 'Retained with recession')], d: 'sacrificed' }),
       F('patella', 'sel', L('Επιγονατίδα', 'Patella'), { o: [O('resurfaced', 'Επιστρώθηκε', 'Resurfaced'), O('not', 'Δεν επιστρώθηκε', 'Not resurfaced'), O('denerv', 'Δεν επιστρώθηκε – περιμετρική απονεύρωση / osteophytes αφαιρέθηκαν', 'Not resurfaced – rim denervation, osteophytes removed')], d: 'not' }),
@@ -6699,7 +6699,7 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
   function minutes(a, b) { if (!/^\d\d:\d\d/.test(a || '') || !/^\d\d:\d\d/.test(b || '')) return null; var m = (+b.slice(0, 2) * 60 + +b.slice(3, 5)) - (+a.slice(0, 2) * 60 + +a.slice(3, 5)); return m < 0 ? m + 1440 : m; }
   /** Missing required fields (to finalise a note). */
   function missing(n) { var f = n.fields || {}; return allFields(n.procedure).filter(function (x) { return x.req && visible(x, f, n.procedure) && (f[x.k] == null || String(f[x.k]).trim() === ''); }).map(function (x) { return x.k; }); }
-  function optLabel(f, v, lg) { var o = (f.o || []).filter(function (x) { return x.v === String(v); })[0]; return o ? (o[lg] || o.el) : v; }
+  function optLabel(f, v, lg) { if (f && f.k === 'design' && String(v) === 'MS') v = 'MP'; /* old «Έσω σταθεροποίηση (MS)» is shown as Medial Pivot */ var o = (f.o || []).filter(function (x) { return x.v === String(v); })[0]; return o ? (o[lg] || o.el) : v; }
   /** Human-readable value (for quick view / print); '' when empty. */
   function display(f, v, lg) { if (v == null || v === '') return ''; var s = f.t === 'sel' ? optLabel(f, v, lg) : String(v); if (f.t === 'date' && /^\d{4}-\d\d-\d\d$/.test(s)) s = s.slice(8, 10) + '/' + s.slice(5, 7) + '/' + s.slice(0, 4); return f.u && f.t === 'num' ? s + ' ' + f.u : s; }
   /** Rows for print / quick view: [{ section, rows: [{ k, label, value }] }] (visible, non-empty only). */
@@ -6895,7 +6895,7 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
   function fieldHtml(f, v, lg) {
     var id = 'opf-' + f.k, lab = '<span>' + esc(f.l[lg]) + (f.u && f.t === 'num' ? ' <span class="muted">(' + esc(f.u) + ')</span>' : '') + (f.req ? ' *' : '') + '</span>', a = ' id="' + id + '" data-of="' + f.k + '"';
     var inp;
-    if (f.t === 'sel') inp = '<select' + a + '><option value="">—</option>' + f.o.map(function (o) { return '<option value="' + esc(o.v) + '"' + (String(v) === o.v ? ' selected' : '') + '>' + esc(o[lg] || o.el) + '</option>'; }).join('') + '</select>';
+    if (f.t === 'sel') { if (f.k === 'design' && String(v) === 'MS') v = 'MP'; inp = '<select' + a + '><option value="">—</option>' + f.o.map(function (o) { return '<option value="' + esc(o.v) + '"' + (String(v) === o.v ? ' selected' : '') + '>' + esc(o[lg] || o.el) + '</option>'; }).join('') + '</select>'; }
     else if (f.t === 'area') inp = '<textarea' + a + ' rows="' + (f.rows || 3) + '">' + esc(v) + '</textarea>';
     else inp = '<input' + a + ' type="' + (f.t === 'num' ? 'number' : f.t === 'date' ? 'date' : f.t === 'time' ? 'time' : 'text') + '"' + (f.t === 'num' ? ' inputmode="decimal" step="any"' : '') + ' value="' + esc(v) + '">';
     return '<label class="fld opnf' + (f.w === 2 || f.t === 'area' ? ' wide' : '') + '" for="' + id + '">' + lab + inp + '</label>';
