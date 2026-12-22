@@ -1051,6 +1051,22 @@ body.pd-open{overflow:hidden}
 .pdgo{background:#b3261e;color:#fff;border:2px solid #b3261e;font-weight:700}.pdgo:disabled{background:#e6c9c7;border-color:#e6c9c7;color:#fff;cursor:not-allowed}
 .pdtoast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:400;max-width:92vw;background:#1d3b2a;color:#fff;padding:12px 18px;border-radius:10px;box-shadow:0 6px 24px rgba(0,0,0,.3);font-weight:600}
 @media (max-width:520px){.pdbox{padding:14px}.pdbar button{flex:1}}
+/* 🗂 Full patient history report */
+.fhreport{position:fixed;inset:0;z-index:9000;background:#fff;color:#111;overflow:auto;-webkit-overflow-scrolling:touch;font-size:14px}
+.fh-standalone .fhreport{position:static}
+.fh-bar{position:sticky;top:0;display:flex;flex-wrap:wrap;gap:8px;padding:10px;background:#f1f6f7;border-bottom:1px solid #cfdfe2;z-index:2}
+.fh-body,.fh-standalone .fhreport{max-width:900px;margin:0 auto;padding:12px 14px 40px}
+.fh-head{border-bottom:3px solid #0f6e76;padding-bottom:6px;margin-bottom:10px}
+.fh-clinic{color:#0f6e76;font-weight:700;letter-spacing:.04em}
+.fh-head h1{margin:2px 0;font-size:22px}.fh-meta{color:#555;font-size:12px}
+.fh-sec{margin:14px 0;break-inside:auto}.fh-sec h2{font-size:16px;color:#0f6e76;border-bottom:1px solid #cfdfe2;padding-bottom:3px;margin:0 0 6px}
+.fh-sec h3{font-size:14px;margin:10px 0 4px}
+.fh-kv,.fh-tbl{border-collapse:collapse;width:100%;font-size:13px}.fh-kv th,.fh-kv td,.fh-tbl th,.fh-tbl td{border:1px solid #d6e2e4;padding:4px 6px;text-align:left;vertical-align:top}
+.fh-kv th{width:36%;background:#f4f8f9;font-weight:600}.fh-tbl th{background:#f4f8f9}
+.fh-sec{overflow-x:auto}.fh-empty{color:#777;margin:2px 0}.fh-op{border:1px solid #e1eaec;border-radius:6px;padding:6px 8px;margin:6px 0}
+.fh-foot{margin-top:18px;color:#666;font-size:11px;border-top:1px solid #ddd;padding-top:6px}
+.fhptb{margin:6px 0}
+@media print{body.fh-print>*:not(#fhReport){display:none!important}body.fh-print #fhReport{position:static;overflow:visible}.fh-bar{display:none!important}}
 /* ===== Doctors-only video call ===== */
 .vbadge{display:inline-block;margin-left:5px;border-radius:999px;padding:0 6px;font-size:.7rem;font-weight:800;background:#c0392b;color:#fff;line-height:1.5;vertical-align:middle}.vbadge.on{background:#126b3a}
 .vhead{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}.vhead h2{margin:0}
@@ -6991,7 +7007,7 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
     if (!window.__opNoPrint) setTimeout(function () { window.print(); }, 60);
   }
   window.addEventListener('afterprint', function () { if (!window.__opNoPrint) closeReport(); });
-  window.__opnote = { get saveState() { return sv.st; }, flush: flush, html: html, bind: bind, print: printNote, closeReport: closeReport, get ui() { return ui; }, open: function (id, mode) { var n = noteById(id); if (!n) return; ui = { pid: n.patientId, id: id, mode: mode || 'view' }; }, folderBtn: folderBtn, bindFolder: bindFolder, openMap: openMap, createArthro: createArthro };
+  window.__opnote = { report: reportHtml, get saveState() { return sv.st; }, flush: flush, html: html, bind: bind, print: printNote, closeReport: closeReport, get ui() { return ui; }, open: function (id, mode) { var n = noteById(id); if (!n) return; ui = { pid: n.patientId, id: id, mode: mode || 'view' }; }, folderBtn: folderBtn, bindFolder: bindFolder, openMap: openMap, createArthro: createArthro };
 })();
 </script>
 <!-- ===== 🩺 Medical history (doctor-only): Charlson CCI + age adjustment, BMI, suggested ASA (core pure, tested in Node) + UI ===== -->
@@ -7406,7 +7422,7 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
   function reportLine(p, lg) { var c = chips(p, lg || lang()); return c ? '<div class="per-id hxline">🩺 ' + c + '</div>' : ''; }
   /** Final ASA (or null) – used to pre-fill the operative note. */
   function asaFinal(p) { var a = p && p.history && p.history.asa; return a && a.final ? String(a.final) : ''; }
-  window.__hx = { get saveState() { return sv.st; }, flush: flush, npHtml: npHtml, npBind: npBind, npFinal: npFinal, html: html, bind: bind, summaryHtml: summaryHtml, bindSummary: bindSummary, badge: badge, print: printHx, closeReport: closeReport, reportLine: reportLine, asaFinal: asaFinal, get ui() { return ui; } };
+  window.__hx = { report: reportHtml, get saveState() { return sv.st; }, flush: flush, npHtml: npHtml, npBind: npBind, npFinal: npFinal, html: html, bind: bind, summaryHtml: summaryHtml, bindSummary: bindSummary, badge: badge, print: printHx, closeReport: closeReport, reportLine: reportLine, asaFinal: asaFinal, get ui() { return ui; } };
 })();
 </script>
 <!-- ===== ⚠️ Complications & implant registry (doctor-only): per-surgery implants, complications (Clavien–Dindo), revision endpoint; core pure, tested in Node + patient-file UI ===== -->
@@ -9295,7 +9311,7 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
       dl(t('surgery'), esc(p.surgeryDate || '—')) + dl(t('colPod'), esc(r.po.txt)) + dl(t('enteredBy'), esc(p.enteredBy ? p.enteredBy.name + (p.enteredBy.email ? ' <' + p.enteredBy.email + '>' : '') : '–')) + dl(t('created'), esc(p.created || '')) + dl(t('subsN'), String(r.ns)) + '</dl>';
     info += '<h3>' + esc(t('infoSum')) + '</h3><dl class="psdl">' + dl(t('psLatest'), lastHtml(r)) + dl('MCID / PASS', mcBadges(r) || '–') + dl(t('psPending'), pendHtml(r)) + '</dl>';
     info += '<div class="psgo">' + PSUBS.filter(function (s) { return s !== 'info'; }).map(function (s) { return '<button class="small ghost" data-psgo="' + s + '">' + esc(t('psSub_' + s)) + ' →</button>'; }).join('') + '</div>';
-    info += '<h3>' + esc(t('infoAct')) + '</h3>' + (window.__qr ? window.__qr.ptBtn(p) : '') + (window.__pexp ? window.__pexp.ptBtn(p) : '') + (window.__pdel ? window.__pdel.html(p) : '');
+    info += '<h3>' + esc(t('infoAct')) + '</h3>' + (window.__qr ? window.__qr.ptBtn(p) : '') + (window.__fullhist ? window.__fullhist.ptBtn(p) : '') + (window.__pexp ? window.__pexp.ptBtn(p) : '') + (window.__pdel ? window.__pdel.html(p) : '');
     h += sec('info', info);
     h += sec('fu', window.__fu ? window.__fu.timelineHtml(p, td) : '');
     h += sec('proms', promsSecHtml(p, td));
@@ -9369,9 +9385,9 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
   }
   function exportCsv() {
     if (auth.session) audit('export-csv', 'all PROM data');
-    var cols = ['submission_id', 'patient_id', 'demo', 'procedure', 'surgery_date', 'entered_by', 'timepoint', 'date', 'instrument', 'total', 'primary', 'valid', 'subscales_json', 'answers_json', 'source'];
+    var cols = ['submission_id', 'patient_id', 'patient_name', 'amka', 'demo', 'procedure', 'surgery_date', 'entered_by', 'timepoint', 'date', 'instrument', 'total', 'primary', 'valid', 'subscales_json', 'answers_json', 'source'];
     var q = function (v) { v = v == null ? '' : String(v); return /[",\n;]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
-    var rows = store.submissions.map(function (s) { var p = patientById(s.patientId) || {}; return [s.id, s.patientId, !CLOUD || p.demo ? 'DEMO' : '', s.procedure, p.surgeryDate, p.enteredBy ? (p.enteredBy.email || p.enteredBy.name) : '', s.timepoint, s.date, s.instrument, s.total, s.primary, s.valid, JSON.stringify(s.subscales || {}), JSON.stringify(s.answers || {}), s.source].map(q).join(','); });
+    var rows = store.submissions.map(function (s) { var p = patientById(s.patientId) || {}; return [s.id, s.patientId, ptName(p), p.amka ? '="' + p.amka + '"' : '', !CLOUD || p.demo ? 'DEMO' : '', s.procedure, p.surgeryDate, p.enteredBy ? (p.enteredBy.email || p.enteredBy.name) : '', s.timepoint, s.date, s.instrument, s.total, s.primary, s.valid, JSON.stringify(s.subscales || {}), JSON.stringify(s.answers || {}), s.source].map(q).join(','); });
     var csv = '\ufeff' + (CLOUD ? '' : '# OrthoThessaly DEMO – synthetic data only\n') + cols.join(',') + '\n' + rows.join('\n') + '\n';
     window.__lastCsv = csv;
     var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })); a.download = 'orthothessaly_proms_' + (CLOUD ? '' : 'demo_') + today() + '.csv'; document.body.appendChild(a); a.click(); a.remove();
@@ -10133,7 +10149,7 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
   }
   function csv() {
     var q = function (v) { v = v == null ? '' : String(v); return /[",\n;]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
-    var rows = visible(list()).map(function (r) { var p = X.patientById(r.pid) || {}; return [ptName(p), r.pid, mask(p.amka), procName(p), p.surgeryDate || '', X.tpName(r.tp), r.missing.map(function (i) { return I[i] ? I[i].short : i; }).join(' + '), r.from, r.to, t('st_' + r.status), r.status === 'overdue' ? r.days : '', r.contacted ? r.contacted.on : ''].map(q).join(','); });
+    var rows = visible(list()).map(function (r) { var p = X.patientById(r.pid) || {}; return [ptName(p), r.pid, p.amka ? '="' + p.amka + '"' : '', procName(p), p.surgeryDate || '', X.tpName(r.tp), r.missing.map(function (i) { return I[i] ? I[i].short : i; }).join(' + '), r.from, r.to, t('st_' + r.status), r.status === 'overdue' ? r.days : '', r.contacted ? r.contacted.on : ''].map(q).join(','); });
     A.audit('export-csv', 'questionnaires due');
     return '\ufeff' + (A.cloud.mode === 'cloud' ? '' : '# OrthoThessaly DEMO – synthetic data only\n') + t('cols').map(q).join(',') + '\n' + rows.join('\n') + '\n';
   }
@@ -10212,7 +10228,7 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
 (function (root) {
   'use strict';
   // ===== PROMs export core (pure; unit-tested in Node): filtered rows for «Εξαγωγή» + a dependency-free .xlsx writer =====
-  // Never exports names or ΑΜΚΑ: patients appear by internal code, or by sequential codes P001… when anonymised.
+  // Anonymised (default): sequential codes P001…, no names / ΑΜΚΑ. Anonymisation off: internal code + «Ονοματεπώνυμο» + «ΑΜΚΑ» (text, leading zeros kept) in every patient sheet.
   var P = root.OrthoPROMs;
   var VERSION = 'pexp-1.0';
   var TP_IDS = ['pre', '6w', '3m', '6m', '1y', '2y'], FOLLOW = ['3m', '6m', '1y', '2y'];
@@ -10356,19 +10372,20 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
     if (registry) registry.code = code[pts[0].id];
     // ---- 🦿 THA radiographic values (doctor-only, xray_studies kind 'tha'): coded, one row per saved study; dates dropped when only days are exported ----
     var TH = root.OrthoTHA, tha = TH ? TH.exportRows(store, pts, code).map(function (r) { if (opt.daysOnly) { r[2] = null; r[3] = null; } return r; }) : null; if (tha && !tha.length) tha = null;
-    return { lang: lg, patients: pts, code: code, tps: tps, scores: scores, history: history, registry: registry, tha: tha, mcid: mcid, summary: summary, completeness: completeness, nSubs: subs.length, unscored: unscored, noBase: noBase, today: today };
+    var ident = null; if (opt.anon === false) { ident = {}; pts.forEach(function (p) { ident[code[p.id]] = { name: ((p.lastName || '') + ' ' + (p.firstName || '')).trim(), amka: p.amka == null ? '' : String(p.amka) }; }); }
+    return { lang: lg, ident: ident, patients: pts, code: code, tps: tps, scores: scores, history: history, registry: registry, tha: tha, mcid: mcid, summary: summary, completeness: completeness, nSubs: subs.length, unscored: unscored, noBase: noBase, today: today };
   }
 
   // ===== Sheets (column definitions; headers localised) =====
   var H = {
-    el: { rgSheets: ['Επιπλοκές', 'Προθέσεις'], rgCx: 'Επιπλοκή', rgCd: 'Clavien–Dindo', rgReop: 'Επανεπέμβαση / αναθεώρηση', rgTx: 'Αντιμετώπιση', rgSg: 'Επέμβαση (μητρώο)', rgCat: 'Κατηγορία', rgManu: 'Κατασκευαστής', rgModel: 'Μοντέλο', rgSize: 'Μέγεθος', rgRef: 'REF', rgLot: 'LOT', rgFix: 'Καθήλωση', sheets: ['Βαθμολογίες', 'MCID–PASS', 'Σύνοψη', 'Πληροφορίες', 'Ιστορικό'], hxSex: 'Φύλο', hxAge: 'Ηλικία (έτη)', hxBmi: 'BMI (kg/m²)', hxSmk: 'Κάπνισμα', hxAlc: 'Αλκοόλ', hxLabsDate: 'Ημερομηνία εργαστηριακών', hxCci: 'CCI (Charlson)', hxCciAge: 'CCI με ηλικία', hxAsaSug: 'Προτεινόμενο ASA', hxAsaFin: 'Τελικό ASA', hxAsaAt: 'Ημερομηνία επιβεβαίωσης ASA', code: 'Κωδικός ασθενή', proc: 'Επέμβαση', procId: 'Κωδ. επέμβασης', side: 'Πλευρά', tp: 'Χρονικό σημείο', tpId: 'Κωδ. χρονικού σημείου', date: 'Ημερομηνία', days: 'Ημέρες από χειρουργείο', inst: 'Ερωτηματολόγιο', sub: 'Υποκλίμακα', subKey: 'Κωδ. υποκλίμακας', score: 'Βαθμολογία', primary: 'Κύρια τιμή', ulType: 'Τύπος (άνω άκρο)', base: 'Προεγχειρητική τιμή', fol: 'Τιμή παρακολούθησης', delta: 'Μεταβολή', mcidThr: 'Όριο MCID', mcid: 'MCID', passThr: 'Όριο PASS', pass: 'PASS', noBase: 'Χωρίς προεγχειρητική', nFol: 'Ασθενείς με απάντηση', mcidN: 'MCID n', mcidD: 'MCID N', mcidPct: 'MCID %', passN: 'PASS n', passD: 'PASS N', passPct: 'PASS %', thr: 'Όρια', key: 'Πεδίο', value: 'Τιμή', expected: 'Αναμενόμενα', done: 'Συμπληρωμένα', open: 'Σε εξέλιξη (παράθυρο ανοιχτό)', overdue: 'Λείπουν (εκπρόθεσμα)', donePct: 'Πληρότητα %' },
-    en: { rgSheets: ['Complications', 'Prostheses'], rgCx: 'Complication', rgCd: 'Clavien–Dindo', rgReop: 'Reoperation / revision', rgTx: 'Treatment', rgSg: 'Surgery (registry)', rgCat: 'Category', rgManu: 'Manufacturer', rgModel: 'Model', rgSize: 'Size', rgRef: 'REF', rgLot: 'LOT', rgFix: 'Fixation', sheets: ['Scores', 'MCID–PASS', 'Summary', 'Info', 'History'], hxSex: 'Sex', hxAge: 'Age (years)', hxBmi: 'BMI (kg/m²)', hxSmk: 'Smoking', hxAlc: 'Alcohol', hxLabsDate: 'Lab date', hxCci: 'CCI (Charlson)', hxCciAge: 'Age-adjusted CCI', hxAsaSug: 'Suggested ASA', hxAsaFin: 'Final ASA', hxAsaAt: 'ASA confirmation date', code: 'Patient code', proc: 'Procedure', procId: 'Procedure code', side: 'Side', tp: 'Timepoint', tpId: 'Timepoint code', date: 'Date', days: 'Days from surgery', inst: 'Questionnaire', sub: 'Subscale', subKey: 'Subscale code', score: 'Score', primary: 'Primary value', ulType: 'Type (upper limb)', base: 'Pre-op value', fol: 'Follow-up value', delta: 'Change', mcidThr: 'MCID threshold', mcid: 'MCID', passThr: 'PASS threshold', pass: 'PASS', noBase: 'No pre-op value', nFol: 'Patients with a response', mcidN: 'MCID n', mcidD: 'MCID N', mcidPct: 'MCID %', passN: 'PASS n', passD: 'PASS N', passPct: 'PASS %', thr: 'Thresholds', key: 'Field', value: 'Value', expected: 'Expected', done: 'Completed', open: 'In progress (window open)', overdue: 'Missing (overdue)', donePct: 'Completeness %' }
+    el: { rgSheets: ['Επιπλοκές', 'Προθέσεις'], ptName: 'Ονοματεπώνυμο', amka: 'ΑΜΚΑ', rgCx: 'Επιπλοκή', rgCd: 'Clavien–Dindo', rgReop: 'Επανεπέμβαση / αναθεώρηση', rgTx: 'Αντιμετώπιση', rgSg: 'Επέμβαση (μητρώο)', rgCat: 'Κατηγορία', rgManu: 'Κατασκευαστής', rgModel: 'Μοντέλο', rgSize: 'Μέγεθος', rgRef: 'REF', rgLot: 'LOT', rgFix: 'Καθήλωση', sheets: ['Βαθμολογίες', 'MCID–PASS', 'Σύνοψη', 'Πληροφορίες', 'Ιστορικό'], hxSex: 'Φύλο', hxAge: 'Ηλικία (έτη)', hxBmi: 'BMI (kg/m²)', hxSmk: 'Κάπνισμα', hxAlc: 'Αλκοόλ', hxLabsDate: 'Ημερομηνία εργαστηριακών', hxCci: 'CCI (Charlson)', hxCciAge: 'CCI με ηλικία', hxAsaSug: 'Προτεινόμενο ASA', hxAsaFin: 'Τελικό ASA', hxAsaAt: 'Ημερομηνία επιβεβαίωσης ASA', code: 'Κωδικός ασθενή', proc: 'Επέμβαση', procId: 'Κωδ. επέμβασης', side: 'Πλευρά', tp: 'Χρονικό σημείο', tpId: 'Κωδ. χρονικού σημείου', date: 'Ημερομηνία', days: 'Ημέρες από χειρουργείο', inst: 'Ερωτηματολόγιο', sub: 'Υποκλίμακα', subKey: 'Κωδ. υποκλίμακας', score: 'Βαθμολογία', primary: 'Κύρια τιμή', ulType: 'Τύπος (άνω άκρο)', base: 'Προεγχειρητική τιμή', fol: 'Τιμή παρακολούθησης', delta: 'Μεταβολή', mcidThr: 'Όριο MCID', mcid: 'MCID', passThr: 'Όριο PASS', pass: 'PASS', noBase: 'Χωρίς προεγχειρητική', nFol: 'Ασθενείς με απάντηση', mcidN: 'MCID n', mcidD: 'MCID N', mcidPct: 'MCID %', passN: 'PASS n', passD: 'PASS N', passPct: 'PASS %', thr: 'Όρια', key: 'Πεδίο', value: 'Τιμή', expected: 'Αναμενόμενα', done: 'Συμπληρωμένα', open: 'Σε εξέλιξη (παράθυρο ανοιχτό)', overdue: 'Λείπουν (εκπρόθεσμα)', donePct: 'Πληρότητα %' },
+    en: { rgSheets: ['Complications', 'Prostheses'], ptName: 'Patient name', amka: 'AMKA', rgCx: 'Complication', rgCd: 'Clavien–Dindo', rgReop: 'Reoperation / revision', rgTx: 'Treatment', rgSg: 'Surgery (registry)', rgCat: 'Category', rgManu: 'Manufacturer', rgModel: 'Model', rgSize: 'Size', rgRef: 'REF', rgLot: 'LOT', rgFix: 'Fixation', sheets: ['Scores', 'MCID–PASS', 'Summary', 'Info', 'History'], hxSex: 'Sex', hxAge: 'Age (years)', hxBmi: 'BMI (kg/m²)', hxSmk: 'Smoking', hxAlc: 'Alcohol', hxLabsDate: 'Lab date', hxCci: 'CCI (Charlson)', hxCciAge: 'Age-adjusted CCI', hxAsaSug: 'Suggested ASA', hxAsaFin: 'Final ASA', hxAsaAt: 'ASA confirmation date', code: 'Patient code', proc: 'Procedure', procId: 'Procedure code', side: 'Side', tp: 'Timepoint', tpId: 'Timepoint code', date: 'Date', days: 'Days from surgery', inst: 'Questionnaire', sub: 'Subscale', subKey: 'Subscale code', score: 'Score', primary: 'Primary value', ulType: 'Type (upper limb)', base: 'Pre-op value', fol: 'Follow-up value', delta: 'Change', mcidThr: 'MCID threshold', mcid: 'MCID', passThr: 'PASS threshold', pass: 'PASS', noBase: 'No pre-op value', nFol: 'Patients with a response', mcidN: 'MCID n', mcidD: 'MCID N', mcidPct: 'MCID %', passN: 'PASS n', passD: 'PASS N', passPct: 'PASS %', thr: 'Thresholds', key: 'Field', value: 'Value', expected: 'Expected', done: 'Completed', open: 'In progress (window open)', overdue: 'Missing (overdue)', donePct: 'Completeness %' }
   };
   var INFO = {
     el: { title: 'OrthoThessaly – Εξαγωγή PROMs', expDate: 'Ημερομηνία εξαγωγής', app: 'Εφαρμογή / έκδοση', mode: 'Δεδομένα', demo: 'DEMO – συνθετικά δεδομένα', db: 'Βάση δεδομένων (μητρώο ιατρών)', scope: 'Εύρος', scopeAll: 'Μητρώο (όλοι οι ασθενείς του φίλτρου)', scopePt: 'Ένας ασθενής', filters: 'Φίλτρα', anon: 'Ανωνυμοποίηση', anonOn: 'Ναι – κωδικοί P001… (σειρά ημερομηνίας χειρουργείου)', anonOff: 'Όχι – εσωτερικός κωδικός ασθενή (χωρίς ονόματα / ΑΜΚΑ)', nPts: 'Ασθενείς', nSubs: 'Υποβολές ερωτηματολογίων', nRows: 'Γραμμές βαθμολογιών', notes: 'Σημειώσεις για ελλείποντα δεδομένα', gdpr: 'Το αρχείο περιέχει δεδομένα υγείας (ειδική κατηγορία, άρθρο 9 GDPR). Φυλάξτε το και διαβιβάστε το μόνο σύμφωνα με τον GDPR και τις διαδικασίες του νοσοκομείου.',
-      n1: 'Δεν περιλαμβάνονται ονόματα ούτε ΑΜΚΑ.', n2: 'Κενό κελί = δεν υπάρχει τιμή (δεν συμπληρώθηκε ή δεν βαθμολογείται). Υποβολές χωρίς υπολογίσιμη βαθμολογία: {0}.', n3: 'MCID: μεταβολή από την προεγχειρητική τιμή (έγκυρη προεγχειρητική υποβολή, η πιο πρόσφατη ως την ημερομηνία χειρουργείου). Οι 6 εβδομάδες δεν αξιολογούνται. Γραμμές χωρίς προεγχειρητική τιμή: {0}.', n4: 'Σύνοψη: ένας ασθενής μετρά μία φορά ανά ερωτηματολόγιο και χρονικό σημείο (η πιο πρόσφατη απάντηση). Ποσοστό μόνο όταν N ≥ 5.', n5: 'Το προφίλ υγείας του EQ-5D-5L (5 ψηφία) δεν εξάγεται ως αριθμός· εξάγεται το EQ VAS και το άθροισμα επιπέδων.', n6: 'Για το MCID χρησιμοποιείται η προεγχειρητική τιμή ακόμη κι όταν το «Προεγχειρητικά» δεν επιλέχθηκε στα χρονικά σημεία.', n7: 'Πληρότητα: αναμενόμενα = χρονικά σημεία του προγράμματος των οποίων το παράθυρο έχει ανοίξει.', n8: 'Χωρίς ημερομηνίες: εξάγονται μόνο οι ημέρες από το χειρουργείο.', compT: 'Πληρότητα ανά χρονικό σημείο', all: 'όλα', n10: 'Επιπλοκές / Προθέσεις: από την υποκαρτέλα ⚠️ Επιπλοκές & Προθέσεις του ασθενή (μόνο στην εξαγωγή ενός ασθενή). Οι ελεύθερες σημειώσεις δεν εξάγονται.', n9: 'Ιστορικό: μία γραμμή ανά ασθενή (παθήσεις 1 = υπάρχει, 0 = όχι)· CCI, προτεινόμενο ASA και BMI υπολογίζονται όπως στην καρτέλα 🩺 Ιστορικό του ασθενή. Κενή γραμμή = δεν έχει καταχωρηθεί ιστορικό. Ελεύθερο κείμενο (άλλα, φάρμακα, αλλεργίες) δεν εξάγεται.' },
+      n1: 'Δεν περιλαμβάνονται ονόματα ούτε ΑΜΚΑ.', n1id: 'Χωρίς ανωνυμοποίηση: περιλαμβάνονται Ονοματεπώνυμο και ΑΜΚΑ — προσωπικά δεδομένα υγείας, φυλάξτε το αρχείο με ασφάλεια.', n2: 'Κενό κελί = δεν υπάρχει τιμή (δεν συμπληρώθηκε ή δεν βαθμολογείται). Υποβολές χωρίς υπολογίσιμη βαθμολογία: {0}.', n3: 'MCID: μεταβολή από την προεγχειρητική τιμή (έγκυρη προεγχειρητική υποβολή, η πιο πρόσφατη ως την ημερομηνία χειρουργείου). Οι 6 εβδομάδες δεν αξιολογούνται. Γραμμές χωρίς προεγχειρητική τιμή: {0}.', n4: 'Σύνοψη: ένας ασθενής μετρά μία φορά ανά ερωτηματολόγιο και χρονικό σημείο (η πιο πρόσφατη απάντηση). Ποσοστό μόνο όταν N ≥ 5.', n5: 'Το προφίλ υγείας του EQ-5D-5L (5 ψηφία) δεν εξάγεται ως αριθμός· εξάγεται το EQ VAS και το άθροισμα επιπέδων.', n6: 'Για το MCID χρησιμοποιείται η προεγχειρητική τιμή ακόμη κι όταν το «Προεγχειρητικά» δεν επιλέχθηκε στα χρονικά σημεία.', n7: 'Πληρότητα: αναμενόμενα = χρονικά σημεία του προγράμματος των οποίων το παράθυρο έχει ανοίξει.', n8: 'Χωρίς ημερομηνίες: εξάγονται μόνο οι ημέρες από το χειρουργείο.', compT: 'Πληρότητα ανά χρονικό σημείο', all: 'όλα', n10: 'Επιπλοκές / Προθέσεις: από την υποκαρτέλα ⚠️ Επιπλοκές & Προθέσεις του ασθενή (μόνο στην εξαγωγή ενός ασθενή). Οι ελεύθερες σημειώσεις δεν εξάγονται.', n9: 'Ιστορικό: μία γραμμή ανά ασθενή (παθήσεις 1 = υπάρχει, 0 = όχι)· CCI, προτεινόμενο ASA και BMI υπολογίζονται όπως στην καρτέλα 🩺 Ιστορικό του ασθενή. Κενή γραμμή = δεν έχει καταχωρηθεί ιστορικό. Ελεύθερο κείμενο (άλλα, φάρμακα, αλλεργίες) δεν εξάγεται.' },
     en: { title: 'OrthoThessaly – PROMs export', expDate: 'Export date', app: 'Application / version', mode: 'Data', demo: 'DEMO – synthetic data', db: 'Database (doctors\u2019 registry)', scope: 'Scope', scopeAll: 'Registry (all patients matching the filters)', scopePt: 'Single patient', filters: 'Filters', anon: 'Anonymisation', anonOn: 'Yes – codes P001… (surgery-date order)', anonOff: 'No – internal patient code (no names / AMKA)', nPts: 'Patients', nSubs: 'Questionnaire submissions', nRows: 'Score rows', notes: 'Notes on missing data', gdpr: 'This file contains health data (special category, GDPR Art. 9). Store and share it only in line with the GDPR and hospital procedures.',
-      n1: 'No names or AMKA are included.', n2: 'Empty cell = no value (not answered or not scored). Submissions without a computable score: {0}.', n3: 'MCID: change from the pre-op value (valid pre-op submission, latest on or before the surgery date). 6 weeks is never evaluated. Rows without a pre-op value: {0}.', n4: 'Summary: one patient counts once per questionnaire and timepoint (latest response). Percentage only when N ≥ 5.', n5: 'The EQ-5D-5L health profile (5 digits) is not exported as a number; EQ VAS and the level sum score are.', n6: 'MCID uses the pre-op value even when “Pre-op” is not among the selected timepoints.', n7: 'Completeness: expected = protocol timepoints whose window has opened.', n8: 'Without dates: only days from surgery are exported.', compT: 'Completeness by timepoint', all: 'all', n10: 'Complications / Prostheses: from the patient\u2019s ⚠️ Complications & Implants tab (single-patient export only). Free-text notes are not exported.', n9: 'History: one row per patient (comorbidities 1 = present, 0 = absent); CCI, suggested ASA and BMI are calculated as in the patient\u2019s 🩺 history tab. Empty row = no history recorded. Free text (other conditions, medications, allergies) is not exported.' }
+      n1: 'No names or AMKA are included.', n1id: 'Not anonymised: patient name and AMKA are included — personal health data, store the file securely.', n2: 'Empty cell = no value (not answered or not scored). Submissions without a computable score: {0}.', n3: 'MCID: change from the pre-op value (valid pre-op submission, latest on or before the surgery date). 6 weeks is never evaluated. Rows without a pre-op value: {0}.', n4: 'Summary: one patient counts once per questionnaire and timepoint (latest response). Percentage only when N ≥ 5.', n5: 'The EQ-5D-5L health profile (5 digits) is not exported as a number; EQ VAS and the level sum score are.', n6: 'MCID uses the pre-op value even when “Pre-op” is not among the selected timepoints.', n7: 'Completeness: expected = protocol timepoints whose window has opened.', n8: 'Without dates: only days from surgery are exported.', compT: 'Completeness by timepoint', all: 'all', n10: 'Complications / Prostheses: from the patient\u2019s ⚠️ Complications & Implants tab (single-patient export only). Free-text notes are not exported.', n9: 'History: one row per patient (comorbidities 1 = present, 0 = absent); CCI, suggested ASA and BMI are calculated as in the patient\u2019s 🩺 history tab. Empty row = no history recorded. Free text (other conditions, medications, allergies) is not exported.' }
   };
   function fmtS(s, a) { return String(s).replace('{0}', a); }
   /** Workbook definition for writeXlsx(). meta: {appVersion, demo, scopePt, filters (text), exportedAt (ISO datetime)} */
@@ -10382,7 +10399,7 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
     var s3 = { name: h.sheets[2], cols: [[h.proc, 26], [h.inst, 15], [h.ulType, 14], [h.tp, 15], [h.nFol, 12, 'num'], [h.mcidN, 9, 'num'], [h.mcidD, 9, 'num'], [h.mcidPct, 9, 'pct'], [h.passN, 9, 'num'], [h.passD, 9, 'num'], [h.passPct, 9, 'pct'], [h.noBase, 12, 'num'], [h.thr, 44]],
       rows: d.summary.map(function (r) { return [r.procName, r.instShort, r.ul, r.tpName, r.follow, r.mcidN, r.mcidD, r.mcidPct, r.passN, r.passD, r.passPct, r.noBase, r.thr]; }) };
     var info = [[T.title, ''], [T.expDate, (meta.exportedAt || new Date().toISOString()).slice(0, 16).replace('T', ' ') + ' UTC'], [T.app, meta.appVersion || ('OrthoThessaly · ' + VERSION)], [T.mode, meta.demo ? T.demo : T.db], [T.scope, meta.scopePt ? T.scopePt : T.scopeAll], [T.filters, meta.filters || T.all],
-      [T.anon, opt.anon !== false ? T.anonOn : T.anonOff], [T.nPts, d.patients.length], [T.nSubs, d.nSubs], [T.nRows, d.scores.length], ['', ''], ['⚠ GDPR', T.gdpr], ['', ''], [T.notes, ''], ['•', T.n1], ['•', fmtS(T.n2, d.unscored)], ['•', fmtS(T.n3, d.noBase)], ['•', T.n4], ['•', T.n5], ['•', T.n6], ['•', T.n7]];
+      [T.anon, opt.anon !== false ? T.anonOn : T.anonOff], [T.nPts, d.patients.length], [T.nSubs, d.nSubs], [T.nRows, d.scores.length], ['', ''], ['⚠ GDPR', T.gdpr], ['', ''], [T.notes, ''], ['•', opt.anon !== false ? T.n1 : T.n1id], ['•', fmtS(T.n2, d.unscored)], ['•', fmtS(T.n3, d.noBase)], ['•', T.n4], ['•', T.n5], ['•', T.n6], ['•', T.n7]];
     if (d.history) info.push(['•', T.n9]);
     if (d.registry) info.push(['•', T.n10]);
     if (opt.daysOnly) info.push(['•', T.n8]);
@@ -10400,7 +10417,12 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
         rows: g.imp.map(function (i) { return [g.code, i.surgery, i.cat, i.manufacturer, i.model, i.size, i.ref, i.lot, i.fixation, i.side, i.date, i.days]; }) });
     }
     if (d.tha && root.OrthoTHA) regS.push({ name: 'THA', cols: root.OrthoTHA.EXPORT_COLS[lg === 'en' ? 'en' : 'el'].map(function (c, i) { return [c, i === 0 ? 14 : i < 4 ? 12 : 16, i === 2 || i === 3 ? 'date' : i >= 4 && i <= 16 ? 'num' : undefined]; }), rows: d.tha });
-    if (!d.history) return [s1, s2, s3].concat(regS, [s4]);
+    var addIdent = function (defs) {
+      if (!d.ident) return defs;
+      defs.forEach(function (sh) { if (!sh.cols.length || (sh.cols[0][0] !== h.code && sh.name !== 'THA')) return; sh.cols.splice(1, 0, [h.ptName, 28], [h.amka, 14, 'text']); sh.rows = sh.rows.map(function (r) { var x = d.ident[r[0]] || {}; var o = r.slice(); o.splice(1, 0, x.name || null, x.amka || null); return o; }); });
+      return defs;
+    };
+    if (!d.history) return addIdent([s1, s2, s3].concat(regS, [s4]));
     var HX = root.OrthoHistory, L0 = function (o) { return o == null ? '' : typeof o === 'string' ? o : (o[lg] || o.el); };
     var hcols = [[h.code, 14], [h.proc, 26], [h.side, 12], [h.hxSex, 10], [h.hxAge, 9, 'num']]
       .concat(HX.CONDS.map(function (c) { return [L0(c.label), 14, 'num']; }))
@@ -10412,7 +10434,7 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
       if (!r.has) return id.concat(blank(nC + 3 + nL + 6));
       return id.concat(r.cond, [r.bmi, r.smoking, r.alcohol], r.labs, [r.labsDate, r.cci, r.cciAge, r.asaSug, r.asaFinal, r.asaAt]);
     }) };
-    return [s1, s2, s3, s5].concat(regS, [s4]);
+    return addIdent([s1, s2, s3, s5].concat(regS, [s4]));
   }
 
   // ===== Minimal OOXML (.xlsx) writer: shared strings, styles (bold header, date, %), frozen header, column widths, autofilter; ZIP (stored) + CRC-32 =====
@@ -10498,7 +10520,7 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
     el: { T: 'Εξαγωγή δεδομένων PROMs', sub: 'Excel / PDF για δημοσίευση ή ανασκόπηση', lead: 'Δημιουργεί αρχείο Excel (.xlsx) ή αναφορά PDF για εκτύπωση. Το αρχείο φτιάχνεται σε αυτή τη συσκευή· τίποτα δεν ανεβαίνει.',
       warn: 'Το αρχείο περιέχει δεδομένα υγείας. Φυλάξτε και διαβιβάστε το μόνο σύμφωνα με τον GDPR και τις διαδικασίες του νοσοκομείου.', scope: 'Εύρος', all: 'Όλο το μητρώο (με φίλτρα)', one: 'Ένας ασθενής', pick: '— επιλέξτε ασθενή —',
       proc: 'Επέμβαση', side: 'Πλευρά', anySide: 'Όλες', R: 'Δεξιά', L: 'Αριστερά', B: 'Αμφοτερόπλευρα', from: 'Χειρουργείο από', to: 'έως', by: 'Καταχωρίστηκαν από', byAll: 'Όλοι οι ιατροί', byMe: 'Δικοί μου ασθενείς', tps: 'Χρονικά σημεία',
-      anon: 'Ανωνυμοποίηση', anonH: 'κωδικοί P001, P002… αντί για τον κωδικό ασθενή (ονόματα και ΑΜΚΑ δεν εξάγονται ποτέ)', noDates: 'Χωρίς ημερομηνίες', noDatesH: 'μόνο ημέρες από το χειρουργείο', perPt: 'PDF: και μία σελίδα ανά ασθενή', noneAll: 'καμία επιλογή = όλες',
+      anon: 'Ανωνυμοποίηση', anonH: 'κωδικοί P001, P002… αντί για τον κωδικό ασθενή · χωρίς ανωνυμοποίηση εξάγονται και Ονοματεπώνυμο + ΑΜΚΑ', noDates: 'Χωρίς ημερομηνίες', noDatesH: 'μόνο ημέρες από το χειρουργείο', perPt: 'PDF: και μία σελίδα ανά ασθενή', noneAll: 'καμία επιλογή = όλες',
       count: '{0} ασθενείς · {1} υποβολές', xlsx: 'Excel (.xlsx)', pdf: 'PDF (εκτύπωση)', none: 'Κανένας ασθενής δεν ταιριάζει στα φίλτρα.', ptBtn: 'Εξαγωγή ασθενή (Excel / PDF)',
       repPt: 'Αναφορά PROMs ασθενή', repReg: 'Σύνοψη μητρώου PROMs', code: 'Κωδικός', surg: 'Χειρουργείο', dayN: 'ημέρα {0}', gen: 'Δημιουργία', filters: 'Φίλτρα', scores: 'Βαθμολογίες ανά χρονικό σημείο', inst: 'Ερωτηματολόγιο', subsc: 'Υποκλίμακα',
       mcidT: 'MCID / PASS (μεταβολή από την προεγχειρητική τιμή)', base: 'Προεγχ.', val: 'Τιμή', delta: 'Μεταβολή', thr: 'Όρια', charts: 'Γραφήματα εξέλιξης', noData: 'Δεν υπάρχουν απαντήσεις.', noMcid: 'Δεν υπάρχει αξιολογήσιμη παρακολούθηση (3 μήνες – 2 έτη).',
@@ -10507,7 +10529,7 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
     en: { T: 'PROMs data export', sub: 'Excel / PDF for publication or review', lead: 'Creates an Excel file (.xlsx) or a print-ready PDF report. The file is generated on this device; nothing is uploaded.',
       warn: 'The file contains health data. Store and share it only in line with the GDPR and hospital procedures.', scope: 'Scope', all: 'Whole registry (filtered)', one: 'One patient', pick: '— choose a patient —',
       proc: 'Procedure', side: 'Side', anySide: 'All', R: 'Right', L: 'Left', B: 'Bilateral', from: 'Surgery from', to: 'to', by: 'Entered by', byAll: 'All doctors', byMe: 'My patients', tps: 'Timepoints',
-      anon: 'Anonymise', anonH: 'codes P001, P002… instead of the patient code (names and AMKA are never exported)', noDates: 'Without dates', noDatesH: 'days from surgery only', perPt: 'PDF: also one page per patient', noneAll: 'none ticked = all',
+      anon: 'Anonymise', anonH: 'codes P001, P002… instead of the patient code · when off, patient name + AMKA are also exported', noDates: 'Without dates', noDatesH: 'days from surgery only', perPt: 'PDF: also one page per patient', noneAll: 'none ticked = all',
       count: '{0} patients · {1} submissions', xlsx: 'Excel (.xlsx)', pdf: 'PDF (print)', none: 'No patient matches the filters.', ptBtn: 'Export patient (Excel / PDF)',
       repPt: 'PROMs patient report', repReg: 'PROMs registry summary', code: 'Code', surg: 'Surgery', dayN: 'day {0}', gen: 'Generated', filters: 'Filters', scores: 'Scores by timepoint', inst: 'Questionnaire', subsc: 'Subscale',
       mcidT: 'MCID / PASS (change from the pre-op value)', base: 'Pre-op', val: 'Value', delta: 'Change', thr: 'Thresholds', charts: 'Trend charts', noData: 'No responses.', noMcid: 'No evaluable follow-up (3 months – 2 years).',
@@ -10601,7 +10623,7 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
   }
   function patientSection(p, d, standalone) {
     var L = d.lang, code = d.code[p.id], rows = d.scores.filter(function (r) { return r.code === code; }), mc = d.mcid.filter(function (r) { return r.code === code; });
-    var info = '<div class="per-id"><b>' + esc(t('code')) + ' ' + esc(code) + '</b> · ' + esc(E.procName(p.procedure, L)) + (p.side ? ' · ' + esc(E.sideName(p.side, L)) : '') + (p.surgeryDate && !ui.daysOnly ? ' · ' + esc(t('surg')) + ' ' + esc(p.surgeryDate) : '') + (p.procedure === 'UL' && p.ulType && P.UL_TYPES[p.ulType] ? ' · ' + esc(tx(P.UL_TYPES[p.ulType])) : '') + '</div>';
+    var info = '<div class="per-id"><b>' + esc(t('code')) + ' ' + esc(code) + '</b>' + (ui.anon ? '' : ' · <b>' + esc(((p.lastName || '') + ' ' + (p.firstName || '')).trim()) + '</b> · ΑΜΚΑ ' + esc(p.amka || '—')) + ' · ' + esc(E.procName(p.procedure, L)) + (p.side ? ' · ' + esc(E.sideName(p.side, L)) : '') + (p.surgeryDate && !ui.daysOnly ? ' · ' + esc(t('surg')) + ' ' + esc(p.surgeryDate) : '') + (p.procedure === 'UL' && p.ulType && P.UL_TYPES[p.ulType] ? ' · ' + esc(tx(P.UL_TYPES[p.ulType])) : '') + '</div>';
     if (window.__hx) info += window.__hx.reportLine(p, L);
     var h = standalone ? head(t('repPt'), d, info) : '<div class="per-pthead"><h2>' + esc(t('page')) + '</h2>' + info + '</div>';
     // score table: instrument × score key, columns = timepoints kept
@@ -10650,7 +10672,7 @@ body.ptonly #tabAnatBtn,body.ptonly #tab-anat{display:none!important}
       var L2 = Object.keys(last).map(function (k) { return last[k]; }), mT = L2.filter(function (r) { return r.mcid != null; }), pT = L2.filter(function (r) { return r.pass != null; });
       var mOk = mT.filter(function (r) { return r.mcid; }).length, pOk = pT.filter(function (r) { return r.pass; }).length;
       var ns = d.scores.filter(function (r) { return r.code === c; }).reduce(function (o, r) { o[r.inst + r.tp + (r.date || r.days)] = 1; return o; }, {});
-      return '<tr><td><b>' + esc(c) + '</b></td><td>' + esc(E.procName(p.procedure, L)) + '</td><td>' + esc(E.sideName(p.side, L)) + '</td><td>' + esc(ui.daysOnly ? '' : (p.surgeryDate || '—')) + '</td><td class="num">' + Object.keys(ns).length + '</td><td>' + (mT.length ? '<span class="badge ' + (mOk ? 'ok' : 'na') + '">MCID ' + mOk + '/' + mT.length + '</span> ' : '') + (pT.length ? '<span class="badge ' + (pOk ? 'ok' : 'na') + '">PASS ' + pOk + '/' + pT.length + '</span>' : '') + (!mT.length && !pT.length ? '–' : '') + '</td></tr>';
+      return '<tr><td><b>' + esc(c) + '</b>' + (ui.anon ? '' : '<br>' + esc(((p.lastName || '') + ' ' + (p.firstName || '')).trim()) + '<br>ΑΜΚΑ ' + esc(p.amka || '—')) + '</td><td>' + esc(E.procName(p.procedure, L)) + '</td><td>' + esc(E.sideName(p.side, L)) + '</td><td>' + esc(ui.daysOnly ? '' : (p.surgeryDate || '—')) + '</td><td class="num">' + Object.keys(ns).length + '</td><td>' + (mT.length ? '<span class="badge ' + (mOk ? 'ok' : 'na') + '">MCID ' + mOk + '/' + mT.length + '</span> ' : '') + (pT.length ? '<span class="badge ' + (pOk ? 'ok' : 'na') + '">PASS ' + pOk + '/' + pT.length + '</span>' : '') + (!mT.length && !pT.length ? '–' : '') + '</td></tr>';
     }).join('') + '</tbody></table>';
     if (ui.perPt) d.patients.forEach(function (p) { h += '</div><div class="per-page per-break">' + patientSection(p, d, false); });
     return h;
@@ -14222,6 +14244,107 @@ window.OrthoQRGen = qrcode; })();
   document.addEventListener('click', function (e) { var b = e.target && e.target.closest && e.target.closest('#pdBtn'); if (b) open(b.dataset.pid, b); });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && $('pdModal') && !st.busy) close(); });
   window.__pdel = { html: html, open: open, close: close, matches: matches, keyOf: keyOf };
+})();
+</script>
+<!-- ===== 🗂 Full patient history export (doctor-only; printable report + standalone .html) ===== -->
+<script id="ortho-fullhist">
+(function () {
+  'use strict';
+  // ===== Doctor-only «🗂 Εξαγωγή πλήρους ιστορικού»: ONE patient's complete record as a printable report (in-page, no pop-up) + standalone .html download =====
+  // Sections: στοιχεία ασθενή · ατομικό ιστορικό · πρακτικά χειρουργείου (προθέσεις, χειρουργοί, χάρτης αρθροσκόπησης) · επιπλοκές & προθέσεις μητρώου · PROMs · ROM · ακτινογραφικές μετρήσεις.
+  // Values only (with normal ranges where the measurement module stores them); no interpretations, no references.
+  var A = window.__orthoProms; if (!A || !A.lib) return;
+  var X = A.lib, esc = X.esc, $ = function (id) { return document.getElementById(id); };
+  var dash = '—';
+  function v(x) { return x == null || x === '' ? dash : String(x); }
+  function dmy(s) { s = String(s || ''); var m = /^(\d{4})-(\d\d)-(\d\d)/.exec(s); return m ? m[3] + '/' + m[2] + '/' + m[1] : v(s); }
+  function name(p) { return ((p.lastName || '') + ' ' + (p.firstName || '')).trim(); }
+  function procName(p) { var P = window.OrthoPROMs; return P && P.PROCEDURES[p.procedure] ? X.tx(P.PROCEDURES[p.procedure].name) : v(p.procedure); }
+  function sideName(s) { return { R: 'Δεξιά', L: 'Αριστερά', B: 'Αμφοτερόπλευρα' }[String(s || '').charAt(0).toUpperCase()] || v(s); }
+  function n1(x) { return typeof x === 'number' && isFinite(x) ? String(Math.round(x * 10) / 10) : v(x); }
+  function tbl(head, rows) { return '<table class="fh-tbl"><thead><tr>' + head.map(function (h) { return '<th>' + esc(h) + '</th>'; }).join('') + '</tr></thead><tbody>' + rows.map(function (r) { return '<tr>' + r.map(function (c) { return '<td>' + esc(v(c)) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table>'; }
+  function kv(pairs) { return '<table class="fh-kv">' + pairs.map(function (q) { return '<tr><th>' + esc(q[0]) + '</th><td>' + esc(v(q[1])) + '</td></tr>'; }).join('') + '</table>'; }
+  function sec(title, body) { return '<section class="fh-sec"><h2>' + esc(title) + '</h2>' + (body || '<p class="fh-empty">' + dash + '</p>') + '</section>'; }
+  function strip(h) { return String(h || '').replace(/<div class="opr-bar noprint">[\s\S]*?<\/div>/, '').replace(/<div class="opr-foot">[\s\S]*?<\/div>/, ''); }
+  function of(c, p) { return (A.store[c] || []).filter(function (x) { return x.patientId === p.id; }).sort(function (a, b) { return String(a.date || '') < String(b.date || '') ? -1 : 1; }); }
+  /** Flatten numeric results of an X-ray study: [[label, value, normal range]]. Coordinates / landmarks are skipped. */
+  var XL = { hka: ['HKA (°)', '177–183'], mhka: ['mHKA (°)', ''], ldfa: ['mLDFA (°)', '85–90'], mpta: ['MPTA (°)', '85–90'], ahka: ['aHKA (°)', ''], jlo: ['JLO (°)', ''], jlca: ['JLCA (°)', '0–2'] };
+  function flat(o, pre, out, depth) {
+    if (!o || typeof o !== 'object' || depth > 4) return out;
+    Object.keys(o).forEach(function (k) {
+      if (/^(landmarks?|lm|pts|points|overlay|img|image|x|y|x1|y1|x2|y2|cx|cy|px|norms|range|status|lo|hi|mean|sd|id|col|row|type|complete)$/i.test(k)) return;
+      var val = o[k], lab = pre ? pre + ' · ' + k : k;
+      if (typeof val === 'number' && isFinite(val)) {
+        var nr = o.norms && o.norms[k] && o.norms[k].range ? o.norms[k].range : null;
+        if (!nr && o[k + 'Range']) nr = o[k + 'Range'];
+        var kl = !pre && XL[k]; out.push([kl ? kl[0] : lab, n1(val), nr && nr.lo != null ? n1(nr.lo) + '–' + n1(nr.hi) : kl ? kl[1] : '']);
+      } else if (typeof val === 'string' && val.length < 40 && /^(cpak|grade|class|roman)/i.test(k)) out.push([/^cpak · roman$/i.test(lab) ? 'CPAK' : lab, val, '']);
+      else if (val && typeof val === 'object' && !Array.isArray(val)) flat(val, lab, out, depth + 1);
+    });
+    return out;
+  }
+  function report(p) {
+    var now = new Date(), h = '';
+    h += '<div class="fh-head"><div class="fh-clinic">OrthoThessaly</div><h1>Πλήρες ιστορικό ασθενή</h1><div class="fh-meta">Δημιουργία ' + esc(dmy(now.toISOString())) + ' ' + esc(now.toTimeString().slice(0, 5)) + (p.demo ? ' · DEMO' : '') + '</div></div>';
+    var c = p.promsConsent, by = p.enteredBy || {};
+    var known = { id: 1, firstName: 1, lastName: 1, amka: 1, phone: 1, phone2: 1, email: 1, address: 1, age: 1, sex: 1, procedure: 1, side: 1, surgeryDate: 1, enteredBy: 1, promsConsent: 1, history: 1, registry: 1, demo: 1, ulType: 1, createdAt: 1, updatedAt: 1, created: 1, updated: 1 };
+    if (p.created) known.created = 1;
+    var pairs = [['Ονοματεπώνυμο', name(p)], ['ΑΜΚΑ', p.amka], ['Κωδικός ασθενή', p.id], ['Τηλέφωνο', p.phone], ['Τηλέφωνο 2', p.phone2], ['Email', p.email], ['Διεύθυνση', p.address], ['Ηλικία', p.age], ['Φύλο', p.sex === 'F' ? 'Θήλυ' : p.sex === 'M' ? 'Άρρεν' : ''],
+      ['Επέμβαση', procName(p) + (p.ulType && window.OrthoPROMs && window.OrthoPROMs.UL_TYPES[p.ulType] ? ' · ' + X.tx(window.OrthoPROMs.UL_TYPES[p.ulType]) : '')], ['Πλευρά', sideName(p.side)], ['Ημερομηνία χειρουργείου', p.surgeryDate ? dmy(p.surgeryDate) : ''],
+      ['Καταχωρίστηκε από', by.name || by.email], ['Συναίνεση PROMs', c && c.at ? 'Ναι · ' + dmy(c.at) : 'Όχι']];
+    Object.keys(p).forEach(function (k) { var x = p[k]; if (!known[k] && (typeof x === 'string' || typeof x === 'number') && x !== '') pairs.push([k, x]); });
+    h += sec('Στοιχεία ασθενή', kv(pairs.filter(function (q) { return q[0] === 'Ονοματεπώνυμο' || q[0] === 'ΑΜΚΑ' || q[0] === 'Τηλέφωνο' || (q[1] != null && q[1] !== ''); })));
+    // medical history (re-uses the history printout)
+    var HX = window.OrthoHistory, hxs = HX && p.history && !HX.isEmpty(HX.normalize(p.history)) && window.__hx && window.__hx.report ? strip(window.__hx.report(p)).replace(/<div class="opr-head">[\s\S]*?<\/div><\/div><\/div>/, '') : '';
+    h += sec('Ατομικό ιστορικό · παθήσεις', hxs);
+    // operative notes
+    var notes = of('opnotes', p), ON = window.__opnote;
+    h += sec('Πρακτικά χειρουργείου (' + notes.length + ')', notes.length && ON && ON.report ? notes.map(function (n) { return '<div class="fh-op">' + strip(ON.report(n)) + '</div>'; }).join('') : '');
+    // registry: complications + prostheses
+    var R = window.OrthoRegistry, g = R ? R.exportRows(p, { lang: 'el' }) : null;
+    h += sec('Επιπλοκές', g && g.cx.length ? tbl(['Ημερομηνία', 'Επιπλοκή', 'Clavien–Dindo', 'Επανεπέμβαση / αναθεώρηση', 'Αντιμετώπιση', 'Επέμβαση'], g.cx.map(function (x) { return [dmy(x.date), x.type, x.cd, x.reop, x.treatment, x.surgery]; })) : '');
+    h += sec('Προθέσεις (μητρώο)', g && g.imp.length ? tbl(['Επέμβαση', 'Κατηγορία', 'Κατασκευαστής', 'Μοντέλο', 'Μέγεθος', 'REF', 'LOT', 'Καθήλωση', 'Πλευρά', 'Ημερομηνία'], g.imp.map(function (i) { return [i.surgery, i.cat, i.manufacturer, i.model, i.size, i.ref, i.lot, i.fixation, i.side, dmy(i.date)]; })) : '');
+    // PROMs
+    var subs = of('submissions', p), I = X.I || {};
+    h += sec('PROMs (' + subs.length + ')', subs.length ? tbl(['Ημερομηνία', 'Χρονικό σημείο', 'Ερωτηματολόγιο', 'Σύνολο', 'Κύρια τιμή', 'Υποκλίμακες'], subs.map(function (s) {
+      var sc = Object.keys(s.subscales || {}).filter(function (k) { return typeof s.subscales[k] === 'number' && k !== 'maxPossible'; }).map(function (k) { return k + ' ' + n1(s.subscales[k]); }).join(' · ');
+      return [dmy(s.date), X.tpName ? X.tpName(s.timepoint) : s.timepoint, I[s.instrument] ? I[s.instrument].short : s.instrument, n1(s.total), n1(s.primary), sc]; })) : '');
+    // ROM
+    var rom = of('rom', p);
+    h += sec('Μετρήσεις γωνιών / ROM (' + rom.length + ')', rom.length ? tbl(['Ημερομηνία', 'Άρθρωση / κίνηση', 'Πλευρά', 'Μέγιστη (°)', 'Ελάχιστη (°)', 'Επαναλήψεις'], rom.map(function (r) { return [dmy(r.date), r.joint, sideName(r.side), r.max, r.min, r.reps]; })) : '');
+    // X-ray studies
+    var xr = of('xrays', p);
+    h += sec('Ακτινογραφικές μετρήσεις (' + xr.length + ')', xr.map(function (x) {
+      var rows = flat(x.results || x.res || x.measures || x, '', [], 0).concat(x.hto ? flat(x.hto, 'HTO', [], 0) : []);
+      return '<h3>' + esc(dmy(x.date)) + ' · ' + esc(v(x.kind || 'knee')) + ' · ' + esc(v(x.phase)) + ' · ' + esc(sideName(x.side)) + '</h3>' + (rows.length ? tbl(['Μέτρηση', 'Τιμή', 'Φυσιολογικό εύρος'], rows) : '<p class="fh-empty">' + dash + '</p>');
+    }).join(''));
+    h += '<div class="fh-foot">OrthoThessaly · Πλήρες ιστορικό · ' + esc(name(p) || p.id) + (p.amka ? ' · ΑΜΚΑ ' + esc(p.amka) : '') + ' · Προσωπικά δεδομένα υγείας</div>';
+    return h;
+  }
+  function fileName(p) { var s = (name(p) || p.id).replace(/[^\w\u0370-\u03ff.-]+/g, '_'); return 'orthothessaly_istoriko_' + s + '_' + (p.amka || p.id) + '_' + new Date().toISOString().slice(0, 10) + '.html'; }
+  function standalone(p) {
+    var css = Array.prototype.map.call(document.querySelectorAll('style'), function (s) { return s.textContent; }).join('\n');
+    return '<!doctype html><html lang="el"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Πλήρες ιστορικό – ' + esc(name(p) || p.id) + '</title><style>' + css + '\nbody{background:#fff;margin:0;padding:12px}</style></head><body class="fh-standalone"><div class="fhreport">' + report(p) + '</div></body></html>';
+  }
+  function download(p) {
+    var s = standalone(p); window.__lastFullHist = s;
+    var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([s], { type: 'text/html;charset=utf-8' })); a.download = fileName(p); document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
+  }
+  function close() { document.body.classList.remove('fh-print'); var r = $('fhReport'); if (r) r.remove(); }
+  function open(pid) {
+    var p = X.patientById(pid); if (!p) return; close();
+    if (window.__hx && window.__hx.flush) try { window.__hx.flush(); } catch (e) {}
+    var d = document.createElement('div'); d.id = 'fhReport'; d.className = 'fhreport'; d.setAttribute('lang', 'el');
+    d.innerHTML = '<div class="fh-bar noprint"><button class="primary" id="fhPrint">🖨 Εκτύπωση / PDF</button><button id="fhDl">⬇ Λήψη αρχείου (.html)</button><button id="fhClose">✕ Κλείσιμο</button></div><div class="fh-body">' + report(p) + '</div>';
+    document.body.appendChild(d); document.body.classList.add('fh-print'); window.scrollTo(0, 0);
+    $('fhClose').onclick = close; $('fhPrint').onclick = function () { window.print(); }; $('fhDl').onclick = function () { download(p); };
+    if (A.audit) A.audit('export-full-history', p.id);
+  }
+  function ptBtn(p) { return '<p class="fhptb"><button class="small" data-fhpid="' + esc(p.id) + '" id="fhBtn">🗂 Εξαγωγή πλήρους ιστορικού</button></p>'; }
+  document.addEventListener('click', function (e) { var b = e.target && e.target.closest && e.target.closest('#fhBtn'); if (b) open(b.dataset.fhpid); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && $('fhReport')) close(); });
+  window.__fullhist = { ptBtn: ptBtn, open: open, close: close, report: report, standalone: standalone, download: download, fileName: fileName };
 })();
 </script>
 <!-- ===== Doctors-only team chat (Συζήτηση): text + photos, Supabase Realtime; no patient data ===== -->
